@@ -56,11 +56,11 @@ The suggested sprint length is **1 week**. Change it to fit your schedule.
 ### Sprint 0: Foundation (small, do first)
 **Goal:** a safe, versioned base to build on.
 
-- [ ] `git init`, first commit, push to a GitHub repo
-- [ ] Fix the login-forging hole: real `SECRET_KEY`, and the server refuses to start without it
-- [ ] Fix the broken routes: `/cv-builder` → `/build`, and Dashboard opens saved CVs with their ID
-- [ ] Remove the unused copies (`alllogic.py`, `resumelogic.py`, `request_handler.py`)
-- [ ] Clean up `.env.example` and write a real root `README.md`
+- [x] `git init`, first commit, push to a GitHub repo
+- [x] Fix the login-forging hole: real `SECRET_KEY`, and the server refuses to start without it
+- [x] Fix the broken routes: `/cv-builder` → `/build`, and Dashboard opens saved CVs with their ID
+- [x] Remove the unused copies (`alllogic.py`, `resumelogic.py`, `request_handler.py`)
+- [x] Clean up `.env.example` and write a real root `README.md`
 
 **Architect's corner**
 - One repo holding frontend and backend (monorepo), or two repos?
@@ -194,8 +194,9 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 
 | # | Sprint | Decision | Choice | Why |
 |---|--------|----------|--------|-----|
-| 1 | 0 | Monorepo or two repos | | |
-| 2 | 0 | Public name | | |
-| 3 | 1 | Light / dark theme | | |
+| 1 | 0 | Monorepo or two repos | Monorepo | One dev; features touch both sides ([0001](docs/decisions/0001-monorepo.md)) |
+| 2 | 0 | Public name | CVision (private repo until ready) | Strong meaning for the founder ([0002](docs/decisions/0002-name-and-visibility.md)) |
+| 3 | 0 | Missing SECRET_KEY | Fail fast at startup | Safe and obvious beats silent and dangerous ([0003](docs/decisions/0003-required-secret-key.md)) |
+| 4 | 1 | Light / dark theme | | |
 
 *(Fill in as we go. Every row gets a longer note in `docs/decisions/`.)*
