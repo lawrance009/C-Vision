@@ -454,3 +454,112 @@
   border-color: var(--pencil);
   background: var(--pencil-wash);
 }
+
+/* ---------- Requirement checklist (engine v2) ---------- */
+.score-why {
+  margin-top: var(--s-3);
+  max-width: 62ch;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+
+.r-count {
+  margin-left: var(--s-2);
+  font-weight: 500;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+
+.req-list {
+  display: grid;
+  padding: 0;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.req {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--s-3) var(--s-4);
+  align-items: start;
+  padding: var(--s-4) var(--s-5);
+}
+
+.req + .req {
+  box-shadow: inset 0 1px 0 var(--rule);
+}
+
+.req-icon {
+  margin-top: 2px;
+  font-size: 20px;
+  color: var(--pencil);
+}
+
+.req[data-status="partial"] .req-icon {
+  color: var(--amber);
+}
+
+.req[data-status="missing"] .req-icon {
+  color: var(--ink-3);
+}
+
+.req-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.req[data-status="missing"] .req-name {
+  color: var(--ink-2);
+}
+
+.req-quote {
+  margin: var(--s-2) 0 0;
+  font-family: var(--font-doc);
+  font-style: italic;
+  font-size: 1.02rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.req-quote::before {
+  content: "\201C";
+}
+
+.req-quote::after {
+  content: "\201D";
+}
+
+.req-note {
+  margin-top: var(--s-1);
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+
+.req-state {
+  font-size: var(--t-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--pencil);
+}
+
+.req[data-status="partial"] .req-state {
+  color: var(--amber);
+}
+
+.req[data-status="missing"] .req-state {
+  color: var(--ink-3);
+}
+
+@media (max-width: 600px) {
+  .req {
+    grid-template-columns: auto 1fr;
+    padding: var(--s-4);
+  }
+
+  .req-state {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}

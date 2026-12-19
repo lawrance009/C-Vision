@@ -1,25 +1,248 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { motion, useReducedMotion } from "framer-motion";
+import { AiOutlineDelete, AiOutlinePlus } from "react-icons/ai";
 import AppShell from "../components/app/AppShell";
 import Modal from "../components/ui/Modal";
+import VerdictIcon from "../components/ui/VerdictIcon";
+import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
-import { verdictFor } from "../lib/verdict";
+import { layoutFor } from "../lib/templates";
+import { verdictOf } from "../lib/verdict";
+import "./dashboard.css";
+
+const NUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const say = (n) => NUM[n] ?? String(n);
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return "Working late";
+  if (h < 12) return "Good morning";
+  if (h < 18) return "Good afternoon";
+  return "Good evening";
+}
 
 function formatDate(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-function RowSkeleton() {
+/** "You've checked 4 jobs. One is ready to send, two need sharpening, ..." */
+function Summary({ checks }) {
+  if (!checks.length)
+    return <p className="desk-sum">Paste a job you want and see, line by line, where your CV answers it.</p>;
+  const count = { apply: 0, sharpen: 0, learn: 0 };
+  checks.forEach((c) => (count[verdictOf(c).key] += 1));
+  const parts = [
+    count.apply && { key: "apply", text: `${say(count.apply)} ${count.apply === 1 ? "is" : "are"} ready to send` },
+    count.sharpen && { key: "sharpen", text: `${say(count.sharpen)} ${count.sharpen === 1 ? "needs" : "need"} sharpening` },
+    count.learn && {
+      key: "learn",
+      text: `${say(count.learn)} ${count.learn === 1 ? "asks" : "ask"} for something your CV doesn't show yet`,
+    },
+  ].filter(Boolean);
   return (
-    <li className="row" aria-hidden="true">
-      <div className="row-main">
-        <span className="skeleton" style={{ width: "40%" }} />
-        <span className="skeleton" style={{ width: "22%", marginTop: 8, height: 10 }} />
+    <p className="desk-sum">
+      You've checked {say(checks.length)} {checks.length === 1 ? "job" : "jobs"}.{" "}
+      {parts.map((p, i) => (
+        <span key={p.key} className="sum-part" data-tone={p.key}>
+          <VerdictIcon verdict={p.key} size="xs" />
+          {i === 0 ? cap(p.text) : p.text}
+          {i < parts.length - 2 ? ", " : i === parts.length - 2 ? ", and " : "."}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** Every skill the checked jobs asked for, sized by how many asked. */
+function useSkillMap(checks) {
+  return useMemo(() => {
+    const rank = { met: 2, partial: 1, missing: 0 };
+    const map = new Map();
+    (checks || []).forEach((c) => {
+      const seen = new Set();
+      (c.skills || []).forEach(({ skill, status }) => {
+        if (!skill) return;
+        const k = skill.trim().toLowerCase();
+        if (seen.has(k)) return;
+        seen.add(k);
+        const cur = map.get(k) || { skill: skill.trim(), jobs: 0, status };
+        cur.jobs += 1;
+        if (rank[status] > rank[cur.status]) cur.status = status;
+        map.set(k, cur);
+      });
+    });
+    const list = [...map.values()].sort((a, b) => b.jobs - a.jobs || a.skill.localeCompare(b.skill));
+    const max = Math.max(1, ...list.map((s) => s.jobs));
+    return { list: list.slice(0, 28), max };
+  }, [checks]);
+}
+
+const STATUS_WORD = { met: "your CV shows it", partial: "your CV partly shows it", missing: "not in your CV yet" };
+const SAMPLE = [
+  ["React", 3, "met"],
+  ["Kubernetes", 3, "missing"],
+  ["TypeScript", 2, "met"],
+  ["Accessibility", 1, "met"],
+  ["GraphQL", 2, "missing"],
+  ["Testing", 1, "partial"],
+  ["REST APIs", 2, "met"],
+];
+
+function SkillField({ checks }) {
+  const reduce = useReducedMotion();
+  const { list, max } = useSkillMap(checks);
+  const total = checks.length;
+  const sample = list.length === 0;
+  const words = sample ? SAMPLE.map(([skill, jobs, status]) => ({ skill, jobs, status })) : list;
+  const top = sample ? null : list.find((s) => s.status === "missing");
+  // 0 for the rarest skill, 1 for the most asked; CSS turns it into a size that fits the screen.
+  const weight = (jobs) => {
+    const m = sample ? 3 : max;
+    return m === 1 ? 0.4 : (jobs - 1) / (m - 1);
+  };
+
+  return (
+    <section className="field" aria-labelledby="field-title">
+      <h3 className="desk-h" id="field-title">
+        What jobs keep asking for
+      </h3>
+      <p className="field-lead">
+        {sample
+          ? "After your first check, the skills jobs ask for gather here. The more jobs ask, the bigger the word."
+          : top
+            ? `${top.skill} is missing from ${say(top.jobs)} of the ${say(total)} ${total === 1 ? "job" : "jobs"} you checked. Learning it would open the most doors.`
+            : "Every skill these jobs asked for is in your CV. Keep going."}
+      </p>
+      <ul className="field-words" data-sample={sample} aria-hidden={sample || undefined}>
+        {words.map((w, i) => (
+          <motion.li
+            key={w.skill}
+            className="word"
+            data-status={w.status}
+            style={{ "--w": weight(w.jobs) }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15 + i * 0.035, duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
+            title={sample ? undefined : `Asked by ${say(w.jobs)} ${w.jobs === 1 ? "job" : "jobs"}, ${STATUS_WORD[w.status]}`}
+          >
+            {w.skill}
+            {!sample && (
+              <span className="sr-only">
+                , asked by {w.jobs} {w.jobs === 1 ? "job" : "jobs"}, {STATUS_WORD[w.status]}
+              </span>
+            )}
+          </motion.li>
+        ))}
+      </ul>
+      <p className="field-key">
+        <span className="key-solid">Solid</span> your CV shows it. <span className="key-hollow">Outlined</span> it
+        doesn't yet.
+      </p>
+    </section>
+  );
+}
+
+function Slips({ checks }) {
+  return (
+    <section className="slips-wrap" aria-labelledby="slips-title">
+      <div className="desk-row">
+        <h3 className="desk-h" id="slips-title">
+          Your checks
+        </h3>
+        {checks?.length > 0 && (
+          <Link to="/analyze" className="btn btn-ghost btn-sm">
+            New check
+          </Link>
+        )}
       </div>
-    </li>
+      {checks === null ? (
+        <ul className="slips" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="slip slip-ghost">
+              <span className="skeleton" style={{ width: "60%" }} />
+              <span className="skeleton" style={{ width: "35%", height: 10 }} />
+            </li>
+          ))}
+        </ul>
+      ) : checks.length === 0 ? (
+        <p className="slips-empty">Your checks will be filed here, each with its answer.</p>
+      ) : (
+        <ul className="slips">
+          {checks.slice(0, 6).map((c) => {
+            const v = verdictOf(c);
+            const shown = c.requirements_total
+              ? `${c.requirements_met} of ${c.requirements_total} shown`
+              : `Score ${Math.round(c.fit_score)}`;
+            return (
+              <li key={c.analysis_id}>
+                <Link to={`/analyze?analysis=${c.analysis_id}`} className="slip" data-tone={v.key}>
+                  <VerdictIcon verdict={v.key} size="sm" />
+                  <span className="slip-main">
+                    <span className="slip-title">{c.job_title || "Job check"}</span>
+                    <span className="slip-meta">
+                      {c.company ? `${c.company}, ` : ""}
+                      {formatDate(c.created_at)}
+                    </span>
+                  </span>
+                  <span className="slip-side">
+                    <span className="slip-verdict">{v.short}</span>
+                    <span className="slip-shown">{shown}</span>
+                  </span>
+                  {c.gaps?.length > 0 && (
+                    <span className="slip-gaps">
+                      Missing {c.gaps.slice(0, 3).join(", ")}
+                      {c.gaps.length > 3 ? ` and ${c.gaps.length - 3} more` : ""}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Pages({ cvs, layouts, onDelete }) {
+  return (
+    <section className="pages-wrap" aria-labelledby="pages-title">
+      <div className="desk-row">
+        <h3 className="desk-h" id="pages-title">
+          Your CVs
+        </h3>
+      </div>
+      <ul className="pages">
+        {(cvs || []).map((cv) => (
+          <li key={cv.cv_id} className="page">
+            <Link to={`/build/${cv.template_id}?cvId=${cv.cv_id}`} className="page-link">
+              <PaperPreview className="page-paper">
+                <CVDocument cv={cv.cv_data} layout={layouts[cv.template_id] || "modern"} />
+              </PaperPreview>
+              <span className="page-name">{cv.cv_name}</span>
+              <span className="page-meta">Edited {formatDate(cv.updated_at)}</span>
+            </Link>
+            <button type="button" className="page-del" onClick={() => onDelete(cv)} aria-label={`Delete ${cv.cv_name}`}>
+              <AiOutlineDelete />
+            </button>
+          </li>
+        ))}
+        <li className="page">
+          <Link to="/templates" className="page-link">
+            <span className="page-paper page-new">
+              <AiOutlinePlus aria-hidden="true" />
+              <span>New CV</span>
+            </span>
+            <span className="page-name">Start from a template</span>
+          </Link>
+        </li>
+      </ul>
+    </section>
   );
 }
 
@@ -29,6 +252,8 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [cvs, setCvs] = useState(null);
   const [checks, setChecks] = useState(null);
+  const [layouts, setLayouts] = useState({});
+  const [jobText, setJobText] = useState("");
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -40,12 +265,14 @@ export default function Dashboard() {
       } else toast.error(err.message);
       return [];
     };
-    const [c, h] = await Promise.all([
+    const [c, h, t] = await Promise.all([
       api("/api/cv/", { token }).catch(onErr),
       api("/api/analysis/history", { token }).catch(onErr),
+      api("/api/templates/", { token }).catch(() => []),
     ]);
     setCvs(c);
     setChecks(h);
+    setLayouts(Object.fromEntries((t || []).map((x) => [x.template_id || x.id, layoutFor(x.category || x.name)])));
   }, [token, toast, logout, navigate]);
 
   useEffect(() => {
@@ -66,123 +293,52 @@ export default function Dashboard() {
     }
   };
 
+  const startCheck = (e) => {
+    e.preventDefault();
+    navigate("/analyze", { state: { jobText } });
+  };
+
   const firstName = (user?.full_name || "").split(" ")[0];
 
   return (
     <AppShell title="Overview">
-      <div className="page-intro">
-        <h2 className="page-title">{firstName ? `Hi ${firstName}.` : "Welcome back."}</h2>
-        <p className="page-lead">Check your CV against a job you want, or build a new one from a template.</p>
-      </div>
-
-      <div className="start-grid">
-        <Link to="/analyze" className="start start-primary">
-          <h3 className="start-title">Check my CV against a job</h3>
-          <p className="start-body">
-            Paste a job description and upload your CV. See what matches, what's missing, and what to do next.
+      <div className="desk">
+        <header className="desk-top">
+          <p className="desk-hi">
+            {greeting()}
+            {firstName ? `, ${firstName}` : ""}.
           </p>
-          <span className="start-go">Start a check</span>
-        </Link>
-        <Link to="/templates" className="start">
-          <h3 className="start-title">Build a CV</h3>
-          <p className="start-body">Pick a template, fill in your details and download a PDF.</p>
-          <span className="start-go">Choose a template</span>
-        </Link>
-      </div>
-
-      <section className="block" aria-labelledby="checks-title">
-        <div className="block-head">
-          <h3 className="block-title" id="checks-title">
-            Recent checks
-          </h3>
-        </div>
-        <div className="panel">
           {checks === null ? (
-            <ul className="rows">
-              <RowSkeleton />
-              <RowSkeleton />
-            </ul>
-          ) : checks.length === 0 ? (
-            <div className="empty">
-              <h3>No checks yet</h3>
-              <p>Your first check takes about a minute: a job description, your CV, and you'll see where you stand.</p>
-              <Link to="/analyze" className="btn btn-secondary">
-                Check my CV
-              </Link>
-            </div>
+            <p className="desk-sum">
+              <span className="skeleton" style={{ width: "70%", height: 28 }} />
+            </p>
           ) : (
-            <ul className="rows">
-              {checks.slice(0, 6).map((c) => {
-                const v = verdictFor(c.fit_score);
-                return (
-                  <li key={c.analysis_id} className="row">
-                    <Link to={`/analyze?analysis=${c.analysis_id}`} className="row-main">
-                      <p className="row-title">
-                        {c.job_title ? `${c.job_title}${c.company ? ` at ${c.company}` : ""}` : "Job check"}
-                      </p>
-                      <p className="row-meta">
-                        {formatDate(c.created_at)}
-                        {c.resume_file_name ? `, ${c.resume_file_name}` : ""}
-                      </p>
-                    </Link>
-                    <span className={`mark mark-${v.tone} row-score`}>
-                      {Math.round(c.fit_score)} {v.short}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+            <Summary checks={checks} />
           )}
-        </div>
-      </section>
+          <form className="desk-paste" onSubmit={startCheck}>
+            <label htmlFor="desk-job" className="sr-only">
+              Job description
+            </label>
+            <textarea
+              id="desk-job"
+              rows={2}
+              placeholder="Paste the next job you want…"
+              value={jobText}
+              onChange={(e) => setJobText(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary">
+              Check my CV
+            </button>
+          </form>
+        </header>
 
-      <section className="block" aria-labelledby="cvs-title">
-        <div className="block-head">
-          <h3 className="block-title" id="cvs-title">
-            Your CVs
-          </h3>
-          {cvs?.length > 0 && (
-            <Link to="/templates" className="btn btn-ghost btn-sm">
-              New CV
-            </Link>
-          )}
+        <div className="desk-grid">
+          <SkillField checks={checks || []} />
+          <Slips checks={checks} />
         </div>
-        <div className="panel">
-          {cvs === null ? (
-            <ul className="rows">
-              <RowSkeleton />
-              <RowSkeleton />
-            </ul>
-          ) : cvs.length === 0 ? (
-            <div className="empty">
-              <h3>No saved CVs</h3>
-              <p>CVs you build, and optimized versions from your checks, are saved here.</p>
-              <Link to="/templates" className="btn btn-secondary">
-                Build a CV
-              </Link>
-            </div>
-          ) : (
-            <ul className="rows">
-              {cvs.map((cv) => (
-                <li key={cv.cv_id} className="row">
-                  <Link to={`/build/${cv.template_id}?cvId=${cv.cv_id}`} className="row-main">
-                    <p className="row-title">{cv.cv_name}</p>
-                    <p className="row-meta">Edited {formatDate(cv.updated_at)}</p>
-                  </Link>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setToDelete(cv)}
-                    aria-label={`Delete ${cv.cv_name}`}
-                  >
-                    Delete
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
+
+        <Pages cvs={cvs} layouts={layouts} onDelete={setToDelete} />
+      </div>
 
       <Modal
         open={!!toDelete}

@@ -112,14 +112,14 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 ### Sprint 3: Matching engine v2 (the core product)
 **Goal:** an honest, explainable audit of a CV against a JD.
 
-- [ ] Step 1: JD → structured requirements (`must_have`, `nice_to_have`, and for each: skill, level, years)
-- [ ] Step 2: CV → structured profile
-- [ ] Step 3: match each requirement → `met` / `partial` / `missing`, **with the CV sentence that proves it**
-- [ ] Verdict rules in **code**, not left to the AI's mood. Example: any must-have missing → "Not qualified yet".
-- [ ] Validate the AI output against a schema, and show a real error when it fails. **No fake scores.**
-- [ ] Stop the AI calls from freezing the server (async or background work)
-- [ ] Limits on upload size and text length, and drop `.doc`
-- [ ] Results page: a requirement checklist with evidence, verdict, and score breakdown
+- [x] Step 1: JD → structured requirements (`must_have`, `nice_to_have`, and for each: skill, level, years)
+- [ ] Step 2: CV → structured profile (deferred to Sprint 4: the optimizer needs it, the audit reads the CV text directly)
+- [x] Step 3: match each requirement → `met` / `partial` / `missing`, **with the CV sentence that proves it**
+- [x] Verdict rules in **code**, not left to the AI's mood. Example: any must-have missing → "Not qualified yet".
+- [x] Validate the AI output against a schema, and show a real error when it fails. **No fake scores.**
+- [x] Stop the AI calls from freezing the server (async or background work)
+- [x] Limits on upload size and text length, and drop `.doc`
+- [x] Results page: a requirement checklist with evidence, verdict, and score breakdown
 
 **Architect's corner**
 - One big AI call, or a pipeline of small steps? (Cost and speed against accuracy and debuggability.)
@@ -128,6 +128,8 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 - Wait for the response, or use a background job with a progress state?
 
 **Done when:** the same CV + JD gives the same verdict every time, and every "met" points to real CV text.
+
+**Shipped (Sprint 3):** matching engine v2 (`app/services/matching.py`): one JSON-mode call at temperature 0, schema validation, every quote checked against the CV, score and verdict calculated in code, AI work off the event loop. Structured JSON logs with request IDs (`app/logging_setup.py`). 18 tests. New overview page: summary sentence, paste box, skill field, filed checks, real CV pages.
 
 ---
 

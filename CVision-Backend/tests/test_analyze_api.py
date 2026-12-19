@@ -48,6 +48,7 @@ def test_analyze_applies_rules_and_saves(client, monkeypatch):
     assert saved["verdict"] == "learn" and len(saved["requirements"]) == 2
     hist = c.get("/api/analysis/history").json()
     assert hist[0]["requirements_met"] == 1 and hist[0]["requirements_total"] == 2
+    assert {"skill": "Kubernetes", "status": "missing", "importance": "must"} in hist[0]["skills"]
 
 
 def test_unusable_ai_reply_is_an_error_not_a_score(client, monkeypatch):

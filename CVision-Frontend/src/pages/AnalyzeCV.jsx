@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import AppShell from "../components/app/AppShell";
 import Modal from "../components/ui/Modal";
 import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
@@ -7,9 +7,16 @@ import { SAMPLE_CV, layoutFor } from "../lib/templates";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
-import { verdictFor } from "../lib/verdict";
+import { verdictOf } from "../lib/verdict";
 import VerdictIcon from "../components/ui/VerdictIcon";
-import { AiFillCheckCircle, AiOutlineBulb, AiOutlineCheck, AiOutlineCloudUpload, AiOutlineExclamationCircle } from "react-icons/ai";
+import {
+  AiFillCheckCircle,
+  AiOutlineBulb,
+  AiOutlineCheck,
+  AiOutlineCloseCircle,
+  AiOutlineCloudUpload,
+  AiOutlineExclamationCircle,
+} from "react-icons/ai";
 import "./analyze.css";
 
 const LIST_ICON = { met: AiFillCheckCircle, missing: AiOutlineExclamationCircle, next: AiOutlineBulb };
@@ -134,8 +141,45 @@ const DETAIL_LABELS = {
   improvement_areas: "Where to improve",
 };
 
+const REQ_STATE = {
+  met: { Icon: AiFillCheckCircle, label: "Shown" },
+  partial: { Icon: AiOutlineExclamationCircle, label: "Partly shown" },
+  missing: { Icon: AiOutlineCloseCircle, label: "Not in your CV" },
+};
+
+function Checklist({ title, reqs }) {
+  if (!reqs.length) return null;
+  const met = reqs.filter((r) => r.status === "met").length;
+  return (
+    <section className="r-block">
+      <h3 className="r-title">
+        {title} <span className="r-count">{met} of {reqs.length} shown</span>
+      </h3>
+      <ul className="req-list">
+        {reqs.map((r, i) => {
+          const st = REQ_STATE[r.status] || REQ_STATE.missing;
+          return (
+            <li key={i} className="req" data-status={r.status}>
+              <st.Icon className="req-icon" aria-hidden="true" />
+              <div className="req-body">
+                <p className="req-name">{r.requirement}</p>
+                {r.evidence ? (
+                  <blockquote className="req-quote">{r.evidence}</blockquote>
+                ) : (
+                  r.note && <p className="req-note">{r.note}</p>
+                )}
+              </div>
+              <span className="req-state">{st.label}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Results({ result, onOptimize, onReset }) {
-  const v = verdictFor(result.fit_score);
+  const v = verdictOf(result);
   const score = Math.round(result.fit_score);
   const [showDetail, setShowDetail] = useState(false);
   const details = Object.entries(result.detailed_analysis || {}).filter(([, val]) => typeof val === "string" && val.trim());
@@ -154,9 +198,14 @@ function Results({ result, onOptimize, onReset }) {
           <VerdictIcon verdict={v.key} size="lg" />
           <span className="score-num">{score}</span>
           <span className="score-of">/ 100</span>
-
         </div>
       </header>
+      {result.score_breakdown && (
+        <p className="score-why">
+          The score comes from the checklist below: a must-have counts twice as much as a nice-to-have, and a
+          requirement that's only partly shown counts half.
+        </p>
+      )}
 
       <div className="verdict-actions">
         {v.key !== "apply" && (
@@ -174,23 +223,34 @@ function Results({ result, onOptimize, onReset }) {
         </button>
       </div>
 
-      <div className="r-grid">
-        <List title="What matches" items={result.strengths} tone="met" empty="No clear matches were found." />
-        <List title="What's weak or missing" items={result.weaknesses} tone="missing" empty="Nothing major is missing." />
-      </div>
+      {result.requirements?.length ? (
+        <>
+          <Checklist title="Must-haves" reqs={result.requirements.filter((r) => r.importance === "must")} />
+          <Checklist title="Nice to have" reqs={result.requirements.filter((r) => r.importance !== "must")} />
+          <p className="r-note">Every quote above is checked against your CV. If we can't find it, it doesn't count.</p>
+        </>
+      ) : (
+        <>
+          <div className="r-grid">
+            <List title="What matches" items={result.strengths} tone="met" empty="No clear matches were found." />
+            <List title="What's weak or missing" items={result.weaknesses} tone="missing" empty="Nothing major is missing." />
+          </div>
 
-      {result.missing_keywords?.length > 0 && (
-        <section className="r-block">
-          <h3 className="r-title">Keywords from the job that aren't in your CV</h3>
-          <ul className="chips">
-            {result.missing_keywords.map((k) => (
-              <li key={k} className="mark mark-missing">
-                {k}
-              </li>
-            ))}
-          </ul>
-          <p className="r-note">Only add these if they're true for you. CVision won't add them for you.</p>
-        </section>
+          {result.missing_keywords?.length > 0 && (
+            <section className="r-block">
+              <h3 className="r-title">Keywords from the job that aren't in your CV</h3>
+              <ul className="chips">
+                {result.missing_keywords.map((k) => (
+                  <li key={k} className="mark mark-missing">
+                    {k}
+                  </li>
+                ))}
+              </ul>
+              <p className="r-note">Only add these if they're true for you. CVision won't add them for you.</p>
+            </section>
+          )}
+
+        </>
       )}
 
       <List title="What to do next" items={result.recommendations} tone="next" empty="No recommendations." />
@@ -230,7 +290,13 @@ export default function AnalyzeCV() {
   const [params, setParams] = useSearchParams();
   const analysisId = params.get("analysis");
 
-  const [job, setJob] = useState({ title: "", company: "", description: "" });
+  const location = useLocation();
+  // The dashboard can hand over a pasted job description.
+  const [job, setJob] = useState(() => ({
+    title: "",
+    company: "",
+    description: String(location.state?.jobText || "").slice(0, MAX_JOB_CHARS),
+  }));
   const [file, setFile] = useState(null);
   const [fileError, setFileError] = useState("");
   const [error, setError] = useState("");

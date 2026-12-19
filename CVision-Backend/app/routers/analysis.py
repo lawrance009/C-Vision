@@ -396,7 +396,9 @@ async def get_analysis_history(
             "job_description_id": analysis.get("job_description_id"),
             "fit_score": analysis["fit_score"],
             "verdict": analysis.get("verdict"),
-            "gaps": analysis.get("gaps", [])[:3],
+            "gaps": analysis.get("gaps", []),
+            # Skill and status only (no evidence text) for the dashboard's skill map.
+            "skills": [{"skill": r.get("skill"), "status": r.get("status"), "importance": r.get("importance")} for r in analysis.get("requirements", [])],
             "requirements_total": len(analysis.get("requirements", [])),
             "requirements_met": sum(1 for r in analysis.get("requirements", []) if r.get("status") == "met"),
             "status": analysis["status"],
