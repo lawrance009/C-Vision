@@ -260,11 +260,9 @@
 
 .score {
   flex: none;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  column-gap: 6px;
-  width: 160px;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
 }
 
 .score-num {
@@ -276,24 +274,6 @@
 
 .score-of {
   color: var(--ink-3);
-}
-
-.score-track {
-  grid-column: 1 / -1;
-  height: 6px;
-  margin-top: var(--s-2);
-  border-radius: 3px;
-  background: var(--desk-2);
-  overflow: hidden;
-}
-
-.score-fill {
-  display: block;
-  height: 100%;
-  background: currentColor;
-  border-radius: 3px;
-  animation: grow 900ms var(--ease-out) both;
-  transform-origin: left;
 }
 
 [data-tone="met"] .score {
@@ -366,31 +346,31 @@
 }
 
 .r-list li {
-  position: relative;
-  padding-left: var(--s-5);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
   color: var(--ink-2);
   max-width: var(--measure);
 }
 
-.r-list li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0.6em;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--pencil);
+.r-icon {
+  flex: none;
+  margin-top: 0.2em;
+  font-size: 18px;
+  color: var(--pencil);
 }
 
-.r-list-missing li::before {
-  background: var(--redpen);
+.r-list-missing .r-icon {
+  color: var(--amber);
 }
 
-.r-list-next li::before {
-  background: none;
-  border: 1.5px solid var(--ink-3);
-  border-radius: 50%;
+.r-list-next .r-icon {
+  color: var(--ink-3);
+}
+
+.drop-icon {
+  font-size: 32px;
+  color: var(--pencil);
 }
 
 .r-empty,

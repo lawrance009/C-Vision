@@ -1,5 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
+import {
+  AiFillCheckCircle,
+  AiFillCloseCircle,
+  AiOutlineClockCircle,
+  AiOutlineEdit,
+  AiOutlineFilePdf,
+  AiOutlineLoading3Quarters,
+} from "react-icons/ai";
+
+const STATE_ICON = {
+  met: <AiFillCheckCircle />,
+  missing: <AiFillCloseCircle />,
+  reading: <AiOutlineLoading3Quarters className="spin" />,
+  waiting: <AiOutlineClockCircle />,
+};
 
 const REQS = [
   { label: "3+ years of React", met: true },
@@ -43,7 +58,9 @@ export default function HeroScan() {
   return (
     <div className="scan" ref={ref} aria-hidden="true">
       <div className="scan-file">
-        <span className="scan-doc" />
+        <span className="scan-doc">
+          <AiOutlineFilePdf />
+        </span>
         <span>
           <strong>Jordan_Ellis_CV.pdf</strong>
           <span className="scan-for">against Frontend Engineer, Lumen Health</span>
@@ -55,7 +72,7 @@ export default function HeroScan() {
           const state = i < shown ? (r.met ? "met" : "missing") : i === shown ? "reading" : "waiting";
           return (
             <li key={r.label} className="scan-row" data-state={state}>
-              <span className="scan-icon" />
+              <span className="scan-icon">{STATE_ICON[state]}</span>
               <span className="scan-label">{r.label}</span>
               <span className="scan-state">
                 {state === "met" ? "Found" : state === "missing" ? "Missing" : state === "reading" ? "Reading" : ""}
@@ -66,12 +83,8 @@ export default function HeroScan() {
       </ul>
 
       <div className="scan-foot">
-        <div className="scan-bar">
-          {REQS.map((r, i) => (
-            <span key={r.label} data-state={i < shown ? (r.met ? "met" : "missing") : "waiting"} />
-          ))}
-        </div>
         <p className="scan-verdict" data-show={finished}>
+          <span className="scan-vicon">{finished ? <AiOutlineEdit /> : <AiOutlineLoading3Quarters className="spin" />}</span>
           {finished ? (
             <>
               <strong>You can optimize.</strong> {met} of {REQS.length} have evidence.

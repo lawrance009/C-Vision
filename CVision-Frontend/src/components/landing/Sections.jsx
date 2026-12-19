@@ -6,6 +6,8 @@ import HeroLab from "./HeroLab";
 import HeroScan from "./HeroScan";
 import TemplateShelf from "../cv/TemplateShelf";
 import { LAYOUTS } from "../../lib/templates";
+import { AiFillCheckCircle, AiOutlineCloseCircle, AiOutlineFilePdf, AiOutlineStop } from "react-icons/ai";
+import VerdictIcon from "../ui/VerdictIcon";
 
 function useStartLinks() {
   const { isAuthenticated } = useAuth();
@@ -66,7 +68,10 @@ function StepJob() {
         <span className="sv-u">REST APIs</span> and running
       </p>
       <p className="sv-line">
-        <span className="sv-u sv-u-red">Kubernetes</span> in production.
+        <span className="sv-x">
+          Kubernetes <AiOutlineCloseCircle />
+        </span>{" "}
+        in production.
       </p>
     </div>
   );
@@ -76,17 +81,23 @@ function StepFile() {
   return (
     <div className="sv sv-file">
       <div className="sv-drop">
-        <span className="sv-doc" />
+        <span className="sv-doc">
+          <AiOutlineFilePdf />
+        </span>
         <span className="sv-fname">
           <strong>Jordan_Ellis_CV.pdf</strong>
           <span>PDF, 182 KB</span>
         </span>
-        <span className="sv-ok" />
+        <AiFillCheckCircle className="sv-ok" />
       </div>
-      <div className="sv-progress">
-        <span />
-      </div>
-      <p className="sv-meta">Read 2 pages, 31 lines of experience</p>
+      <ul className="sv-checks">
+        <li>
+          <AiFillCheckCircle /> Read 2 pages
+        </li>
+        <li>
+          <AiFillCheckCircle /> Found 31 lines of experience
+        </li>
+      </ul>
     </div>
   );
 }
@@ -94,11 +105,7 @@ function StepFile() {
 function StepVerdict() {
   return (
     <div className="sv sv-verdict">
-      <div className="sv-bar">
-        {["met", "met", "met", "met", "missing"].map((x, i) => (
-          <span key={i} data-state={x} />
-        ))}
-      </div>
+      <VerdictIcon verdict="sharpen" />
       <p className="sv-vtitle">You can optimize</p>
       <p className="sv-meta">4 of 5 requirements have evidence. Kubernetes is the gap.</p>
       <p className="sv-actions">
@@ -160,21 +167,18 @@ const OUTCOMES = [
     title: "Strong match",
     lead: "Apply.",
     body: "Your CV already shows evidence for what they're asking. Send it as it is.",
-    bar: ["met", "met", "met", "met", "met"],
   },
   {
     key: "sharpen",
     title: "You can optimize",
     lead: "Sharpen it first.",
     body: "The skills are there but buried or vague. CVision rewrites your CV for this job, using only what you've actually done.",
-    bar: ["met", "met", "met", "partial", "partial"],
   },
   {
     key: "learn",
     title: "Not qualified yet",
     lead: "Learn, then apply.",
     body: "A must-have is missing. You get the gap, a plan to close it, and a way to check again when you're ready.",
-    bar: ["met", "met", "met", "missing", "missing"],
   },
 ];
 
@@ -189,22 +193,13 @@ export function Outcomes() {
         <div className="outcomes">
           {OUTCOMES.map((o) => (
             <article key={o.key} className="outcome">
-              <div className="outcome-bar" aria-hidden="true">
-                {o.bar.map((s, i) => (
-                  <span key={i} data-state={s} />
-                ))}
-              </div>
+              <VerdictIcon verdict={o.key} size="lg" />
               <h3 className="outcome-title">{o.title}</h3>
               <p className="outcome-lead">{o.lead}</p>
               <p className="outcome-body">{o.body}</p>
             </article>
           ))}
         </div>
-        <p className="outcome-legend">
-          <span className="legend-key" data-state="met" /> met
-          <span className="legend-key" data-state="partial" /> partly met
-          <span className="legend-key" data-state="missing" /> missing
-        </p>
       </div>
     </section>
   );
@@ -237,7 +232,9 @@ export function Promise() {
           <div className="diff-row diff-row-no">
             <p className="diff-k">The job asks for, but you don't have</p>
             <p className="diff-gap">
-              <s>Kubernetes</s>
+              <span className="diff-chip">
+                <AiOutlineStop /> Kubernetes
+              </span>
               <span>Not added. Listed as a skill to learn.</span>
             </p>
           </div>

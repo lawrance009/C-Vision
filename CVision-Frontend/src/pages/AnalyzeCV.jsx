@@ -8,7 +8,11 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
 import { verdictFor } from "../lib/verdict";
+import VerdictIcon from "../components/ui/VerdictIcon";
+import { AiFillCheckCircle, AiOutlineBulb, AiOutlineCheck, AiOutlineCloudUpload, AiOutlineExclamationCircle } from "react-icons/ai";
 import "./analyze.css";
+
+const LIST_ICON = { met: AiFillCheckCircle, missing: AiOutlineExclamationCircle, next: AiOutlineBulb };
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_JOB_CHARS = 15000;
@@ -66,6 +70,7 @@ function FileDrop({ file, onFile, error }) {
         </div>
       ) : (
         <label htmlFor="cv-file" className="drop-empty">
+          <AiOutlineCloudUpload className="drop-icon" aria-hidden="true" />
           <span className="drop-title">Drop your CV here, or choose a file</span>
           <span className="drop-hint">PDF or Word (.docx), up to 5 MB</span>
         </label>
@@ -83,9 +88,7 @@ function Progress({ stage }) {
           <li key={s} data-state={i < stage ? "done" : i === stage ? "active" : "todo"}>
             <span className="progress-dot" aria-hidden="true">
               {i < stage ? (
-                <svg viewBox="0 0 16 16" width="12" height="12">
-                  <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                <AiOutlineCheck />
               ) : i === stage ? (
                 <span className="spinner" />
               ) : null}
@@ -105,9 +108,15 @@ function List({ title, items, tone, empty }) {
       <h3 className="r-title">{title}</h3>
       {items?.length ? (
         <ul className={`r-list r-list-${tone}`}>
-          {items.map((t, i) => (
-            <li key={i}>{t}</li>
-          ))}
+          {items.map((t, i) => {
+            const Icon = LIST_ICON[tone] || AiFillCheckCircle;
+            return (
+              <li key={i}>
+                <Icon className="r-icon" aria-hidden="true" />
+                <span>{t}</span>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="r-empty">{empty}</p>
@@ -142,11 +151,10 @@ function Results({ result, onOptimize, onReset }) {
           <p className="verdict-advice">{v.advice}</p>
         </div>
         <div className="score" aria-label={`Fit score ${score} out of 100`}>
+          <VerdictIcon verdict={v.key} size="lg" />
           <span className="score-num">{score}</span>
           <span className="score-of">/ 100</span>
-          <span className="score-track" aria-hidden="true">
-            <span className="score-fill" style={{ width: `${score}%` }} />
-          </span>
+
         </div>
       </header>
 

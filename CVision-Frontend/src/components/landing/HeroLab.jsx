@@ -2,7 +2,9 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { ROLES, cvLines, extractReqs, matchReqs } from "./heroData";
+import { AiFillCheckCircle, AiOutlineCloseCircle } from "react-icons/ai";
 import { verdictFor } from "../../lib/verdict";
+import VerdictIcon from "../ui/VerdictIcon";
 
 const SAMPLE_PASTE =
   "We're hiring a frontend engineer. You'll build features in React and TypeScript, work with our REST APIs, write tests, and help us deploy on AWS with Docker.";
@@ -145,13 +147,11 @@ export default function HeroLab({ checkLink }) {
                   </span>
                   <span className="lab-label">
                     {r.label}
-                    {!r.hit && (
-                      <svg className="lab-circle" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true">
-                        <path d="M8,22 C10,6 70,3 120,5 C175,7 196,14 193,24 C189,36 120,38 70,36 C28,34 4,30 12,15" />
-                      </svg>
-                    )}
                   </span>
-                  <span className="lab-status">{r.hit ? "Found" : "Not in this CV"}</span>
+                  <span className="lab-status">
+                    {r.hit ? <AiFillCheckCircle /> : <AiOutlineCloseCircle />}
+                    {r.hit ? "Found" : "Not in this CV"}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -159,11 +159,7 @@ export default function HeroLab({ checkLink }) {
           <div className="lab-verdict" aria-live="polite">
             {verdict ? (
               <>
-                <div className="lab-bar" aria-hidden="true">
-                  {results.map((r) => (
-                    <span key={r.label} data-state={r.hit ? "met" : "missing"} />
-                  ))}
-                </div>
+                <VerdictIcon verdict={verdict.key} />
                 <p className="lab-vtext">
                   <strong className="lab-vtitle" data-tone={verdict.tone}>
                     {verdict.title}.

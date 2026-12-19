@@ -1,3 +1,4 @@
+import { AiFillCheckCircle } from "react-icons/ai";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Logo from "../components/brand/Logo";
@@ -76,9 +77,15 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
         <div className="auth-aside-inner">
           <p className="auth-aside-quote">Every claim in your new CV comes from your real one.</p>
           <ul className="auth-proof">
-            <li>Each requirement checked against your CV</li>
-            <li>Nothing invented to raise a score</li>
-            <li>Free PDF download</li>
+            <li>
+              <AiFillCheckCircle /> Each requirement checked against your CV
+            </li>
+            <li>
+              <AiFillCheckCircle /> Nothing invented to raise a score
+            </li>
+            <li>
+              <AiFillCheckCircle /> Free PDF download
+            </li>
           </ul>
         </div>
       </aside>

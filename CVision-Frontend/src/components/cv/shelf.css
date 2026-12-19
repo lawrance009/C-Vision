@@ -116,8 +116,6 @@
 
 .stand-meta {
   margin-top: var(--s-5);
-  padding-top: var(--s-4);
-  border-top: 2px solid var(--ink);
 }
 
 .stand-name {

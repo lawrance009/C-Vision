@@ -107,3 +107,62 @@
 .modal-wide {
   width: min(880px, 100%);
 }
+
+/* Verdict icon in a soft tinted square */
+.vicon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 20px;
+  background: var(--pencil-wash);
+  color: var(--pencil);
+}
+
+.vicon[data-size="lg"] {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 26px;
+}
+
+.vicon[data-size="sm"] {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.vicon[data-tone="partial"] {
+  background: var(--amber-wash);
+  color: var(--amber);
+}
+
+.vicon[data-tone="missing"] {
+  background: var(--redpen-wash);
+  color: var(--redpen);
+}
+
+[data-theme="dark"] .vicon {
+  background: rgba(124, 155, 255, 0.14);
+}
+
+[data-theme="dark"] .vicon[data-tone="partial"] {
+  background: rgba(240, 170, 60, 0.14);
+}
+
+[data-theme="dark"] .vicon[data-tone="missing"] {
+  background: rgba(240, 100, 110, 0.14);
+}
+
+.spin {
+  animation: icon-spin 0.8s linear infinite;
+}
+
+@keyframes icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
