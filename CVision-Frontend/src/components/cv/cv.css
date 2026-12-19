@@ -1,0 +1,312 @@
+/* =========================================================================
+   CV documents. These are printed pages, so they keep paper colors in both
+   themes. Sizes are px on a 794 x 1123 (A4 at 96dpi) page.
+   ========================================================================= */
+
+.paper {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 2px;
+}
+
+.paper-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.cvd {
+  --c-ink: #14213d;
+  --c-ink-2: #4b5670;
+  --c-rule: #d9dfea;
+  --c-accent: #2457f5;
+  width: 794px;
+  height: 1123px;
+  overflow: hidden;
+  padding: 64px 72px;
+  background: #fff;
+  color: var(--c-ink);
+  font-family: var(--font-doc);
+  font-size: 15.5px;
+  line-height: 1.55;
+  text-align: left;
+}
+
+.cvd p,
+.cvd li {
+  margin: 0;
+}
+
+.cvd-head {
+  margin-bottom: 26px;
+}
+
+.cvd-name {
+  font-family: var(--font-doc);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--c-ink);
+}
+
+.cvd-title {
+  margin-top: 6px;
+  font-size: 17px;
+  font-style: italic;
+  color: var(--c-ink-2);
+}
+
+.cvd-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 12px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  color: var(--c-ink-2);
+}
+
+.cvd-sec + .cvd-sec {
+  margin-top: 22px;
+}
+
+.cvd-h {
+  margin-bottom: 8px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--c-accent);
+}
+
+.cvd-item + .cvd-item {
+  margin-top: 14px;
+}
+
+.cvd-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.cvd-role strong {
+  font-weight: 600;
+}
+
+.cvd-org {
+  margin-left: 8px;
+  font-style: italic;
+  color: var(--c-ink-2);
+}
+
+.cvd-date {
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  color: var(--c-ink-2);
+}
+
+.cvd-muted {
+  color: var(--c-ink-2);
+}
+
+.cvd-bullets {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.cvd-bullets li + li {
+  margin-top: 3px;
+}
+
+/* ---- Modern: blue band, sans headings, a quiet rule under each heading ---- */
+.cvd[data-layout="modern"] {
+  padding-top: 0;
+}
+
+.cvd[data-layout="modern"] .cvd-head {
+  margin: 0 -72px 30px;
+  padding: 52px 72px 26px;
+  border-top: 10px solid var(--c-accent);
+  border-bottom: 1px solid var(--c-rule);
+}
+
+.cvd[data-layout="modern"] .cvd-name {
+  font-family: var(--font-ui);
+  font-size: 38px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.cvd[data-layout="modern"] .cvd-title {
+  font-family: var(--font-ui);
+  font-style: normal;
+  color: var(--c-accent);
+  font-weight: 550;
+}
+
+/* ---- Classic: centered, all serif, rules either side of headings ---- */
+.cvd[data-layout="classic"] {
+  --c-accent: #14213d;
+  padding-inline: 84px;
+}
+
+.cvd[data-layout="classic"] .cvd-head {
+  text-align: center;
+}
+
+.cvd[data-layout="classic"] .cvd-name {
+  font-size: 44px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.cvd[data-layout="classic"] .cvd-contact {
+  justify-content: center;
+  font-family: var(--font-doc);
+  font-size: 13.5px;
+}
+
+.cvd[data-layout="classic"] .cvd-h {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: var(--font-doc);
+  font-size: 15px;
+  font-weight: 500;
+  font-variant: small-caps;
+  letter-spacing: 0.12em;
+}
+
+.cvd[data-layout="classic"] .cvd-h::before,
+.cvd[data-layout="classic"] .cvd-h::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--c-rule);
+}
+
+.cvd[data-layout="classic"] .cvd-date {
+  font-family: var(--font-doc);
+  font-style: italic;
+  font-size: 14px;
+}
+
+/* ---- Sidebar: two columns, tinted left rail with skills as tags ---- */
+.cvd[data-layout="sidebar"] {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  padding: 0;
+}
+
+.cvd-side {
+  padding: 56px 28px 40px 36px;
+  background: #eef2fb;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.cvd-side .cvd-name {
+  font-family: var(--font-ui);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.cvd-side .cvd-title {
+  font-family: var(--font-ui);
+  font-style: normal;
+  font-size: 14px;
+}
+
+.cvd-side .cvd-sec + .cvd-sec {
+  margin-top: 24px;
+}
+
+.cvd-side .cvd-row {
+  display: block;
+}
+
+.cvd-side .cvd-org {
+  display: block;
+  margin: 0;
+}
+
+.cvd-side .cvd-date {
+  display: block;
+}
+
+.cvd-side p {
+  overflow-wrap: anywhere;
+}
+
+.cvd-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.cvd-tags li {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--c-rule);
+  font-size: 12px;
+}
+
+.cvd-main {
+  padding: 56px 48px 40px 40px;
+}
+
+/* ---- Swiss: labels in a left column, generous white space, no color ---- */
+.cvd[data-layout="swiss"] {
+  --c-accent: #14213d;
+  padding: 80px 72px;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+}
+
+.cvd[data-layout="swiss"] .cvd-head {
+  margin-bottom: 48px;
+  padding-left: 150px;
+}
+
+.cvd[data-layout="swiss"] .cvd-name {
+  font-family: var(--font-ui);
+  font-size: 46px;
+  font-weight: 300;
+  letter-spacing: -0.035em;
+}
+
+.cvd[data-layout="swiss"] .cvd-title {
+  font-family: var(--font-ui);
+  font-style: normal;
+}
+
+.cvd[data-layout="swiss"] .cvd-sec {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  padding-top: 14px;
+  border-top: 1px solid var(--c-ink);
+}
+
+.cvd[data-layout="swiss"] .cvd-sec + .cvd-sec {
+  margin-top: 26px;
+}
+
+.cvd[data-layout="swiss"] .cvd-h {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.cvd[data-layout="swiss"] .cvd-org {
+  font-style: normal;
+}

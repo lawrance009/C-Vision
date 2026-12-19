@@ -103,3 +103,7 @@
   gap: var(--s-3);
   margin-top: var(--s-6);
 }
+
+.modal-wide {
+  width: min(880px, 100%);
+}

@@ -4,6 +4,8 @@ import AppShell from "../components/app/AppShell";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
+import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
+import { layoutFor } from "../lib/templates";
 import "./builder.css";
 
 const EMPTY = {
@@ -142,92 +144,6 @@ function TagInput({ label, values, onChange, placeholder }) {
         />
       </div>
       <p className="field-hint">Press Enter or comma after each skill.</p>
-    </div>
-  );
-}
-
-function Preview({ cv }) {
-  const p = cv.personal_info;
-  const contact = [p.email, p.phone, p.address, p.linkedin, p.website].filter(Boolean);
-  const range = (a, b) => [a, b].filter(Boolean).join(" to ");
-  return (
-    <div className="pv-sheet" aria-label="Preview of your CV">
-      <header className="pv-head">
-        <h2 className="pv-name">{p.full_name || "Your name"}</h2>
-        {contact.length > 0 && <p className="pv-contact">{contact.join("   ")}</p>}
-      </header>
-      {cv.summary && (
-        <section>
-          <h3 className="pv-h">Summary</h3>
-          <p>{cv.summary}</p>
-        </section>
-      )}
-      {cv.experience.length > 0 && (
-        <section>
-          <h3 className="pv-h">Experience</h3>
-          {cv.experience.map((e, i) => (
-            <div key={i} className="pv-item">
-              <p className="pv-row">
-                <strong>{[e.job_title, e.company].filter(Boolean).join(", ") || "Role"}</strong>
-                <span className="pv-date">{range(e.start_date, e.end_date)}</span>
-              </p>
-              {e.location && <p className="pv-muted">{e.location}</p>}
-              {e.description && <p className="pv-desc">{e.description}</p>}
-            </div>
-          ))}
-        </section>
-      )}
-      {cv.education.length > 0 && (
-        <section>
-          <h3 className="pv-h">Education</h3>
-          {cv.education.map((e, i) => (
-            <div key={i} className="pv-item">
-              <p className="pv-row">
-                <strong>{[e.degree, e.institution].filter(Boolean).join(", ") || "Degree"}</strong>
-                <span className="pv-date">{e.graduation_date}</span>
-              </p>
-              {e.gpa && <p className="pv-muted">GPA {e.gpa}</p>}
-            </div>
-          ))}
-        </section>
-      )}
-      {cv.skills.length > 0 && (
-        <section>
-          <h3 className="pv-h">Skills</h3>
-          <p>{cv.skills.join(", ")}</p>
-        </section>
-      )}
-      {cv.projects.length > 0 && (
-        <section>
-          <h3 className="pv-h">Projects</h3>
-          {cv.projects.map((pr, i) => (
-            <div key={i} className="pv-item">
-              <p className="pv-row">
-                <strong>{pr.name || "Project"}</strong>
-              </p>
-              {pr.description && <p className="pv-desc">{pr.description}</p>}
-              {pr.technologies?.length > 0 && <p className="pv-muted">{pr.technologies.join(", ")}</p>}
-            </div>
-          ))}
-        </section>
-      )}
-      {cv.certifications.length > 0 && (
-        <section>
-          <h3 className="pv-h">Certifications</h3>
-          {cv.certifications.map((c, i) => (
-            <p key={i} className="pv-row">
-              <span>{[c.name, c.issuer].filter(Boolean).join(", ")}</span>
-              <span className="pv-date">{c.date}</span>
-            </p>
-          ))}
-        </section>
-      )}
-      {cv.languages.length > 0 && (
-        <section>
-          <h3 className="pv-h">Languages</h3>
-          <p>{cv.languages.map((l) => [l.language, l.proficiency].filter(Boolean).join(" (") + (l.proficiency ? ")" : "")).join(", ")}</p>
-        </section>
-      )}
     </div>
   );
 }
@@ -376,6 +292,8 @@ export default function CVBuilder() {
   }
 
   const p = cv.personal_info;
+  const tpl = templates.find((t) => t.template_id === templateId);
+  const layout = layoutFor(tpl?.category || tpl?.name || "");
 
   return (
     <AppShell title={name} actions={actions} wide>
@@ -537,8 +455,10 @@ export default function CVBuilder() {
         </div>
 
         <aside className="preview" aria-label="Live preview">
-          <Preview cv={cv} />
-          <p className="preview-note">Live preview. The downloaded PDF uses the same content.</p>
+          <PaperPreview className="pv-paper">
+            <CVDocument cv={cv} layout={layout} />
+          </PaperPreview>
+          <p className="preview-note">Live preview. The downloaded PDF has the same content; matching this layout exactly comes in Sprint 5.</p>
         </aside>
       </div>
     </AppShell>

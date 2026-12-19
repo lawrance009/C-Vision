@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import "./ui.css";
 
 /** Accessible dialog: Escape and scrim click close it, focus moves in and returns after. */
-export default function Modal({ open, onClose, title, children, actions, labelledBy = "modal-title" }) {
+export default function Modal({ open, onClose, title, children, actions, labelledBy = "modal-title", wide = false }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export default function Modal({ open, onClose, title, children, actions, labelle
         >
           <motion.div
             ref={ref}
-            className="modal"
+            className={wide ? "modal modal-wide" : "modal"}
             role="dialog"
             aria-modal="true"
             aria-labelledby={labelledBy}

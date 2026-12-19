@@ -1,9 +1,10 @@
 import { useId, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import Logo from "../brand/Logo";
-import HeroVision from "./HeroVision";
-import TemplateThumb from "../TemplateThumb";
+import HeroLab from "./HeroLab";
+import TemplateShelf from "../cv/TemplateShelf";
+import { LAYOUTS } from "../../lib/templates";
 
 function useStartLinks() {
   const { isAuthenticated } = useAuth();
@@ -17,24 +18,25 @@ export function Hero() {
   const links = useStartLinks();
   return (
     <section className="hero">
-      <div className="container hero-grid">
-        <div className="hero-copy">
-          <h1 className="hero-title">Know if you fit the job before you apply.</h1>
-          <p className="hero-sub">
-            Paste a job description and add your CV. CVision reads both line by line, then shows
-            you exactly what matches, what to sharpen, and what you'd need to learn.
-          </p>
-          <div className="hero-actions">
-            <Link to={links.check} className="btn btn-primary btn-lg">
-              Check my CV
-            </Link>
-            <Link to={links.build} className="btn btn-secondary btn-lg">
-              Build a CV
-            </Link>
+      <div className="container">
+        <div className="hero-head">
+          <h1 className="hero-title">Paste a job. See where your CV answers it.</h1>
+          <div className="hero-side">
+            <p className="hero-sub">
+              CVision reads the job and your CV side by side, ties every requirement to the line that
+              proves it, and tells you whether to apply, sharpen your CV, or learn first.
+            </p>
+            <div className="hero-actions">
+              <Link to={links.check} className="btn btn-primary btn-lg">
+                Check my CV
+              </Link>
+              <Link to={links.build} className="btn btn-secondary btn-lg">
+                Build a CV
+              </Link>
+            </div>
           </div>
-          <p className="hero-fine">Works with PDF and Word files. No reformatting needed.</p>
         </div>
-        <HeroVision />
+        <HeroLab checkLink={links.check} />
       </div>
     </section>
   );
@@ -146,39 +148,20 @@ export function Promise() {
   );
 }
 
-const TEMPLATES = [
-  { key: "classic", name: "Classic", use: "Law, finance, public sector" },
-  { key: "modern", name: "Modern", use: "Tech and product roles" },
-  { key: "compact", name: "Compact", use: "Lots of experience, one page" },
-  { key: "minimal", name: "Minimal", use: "Design and creative work" },
-];
+const SHELF = LAYOUTS.map((l) => ({ ...l, id: l.key, layout: l.key }));
 
 export function Templates() {
   const links = useStartLinks();
+  const navigate = useNavigate();
   return (
     <section id="templates" className="section">
       <div className="container">
-        <div className="templates-head">
-          <div>
-            <h2 className="section-title">Or start from a clean template</h2>
-            <p className="section-lead">
-              Fill in your details once, switch layouts freely, and download a PDF that reads well
-              for people and for applicant tracking systems.
-            </p>
-          </div>
-          <Link to={links.build} className="btn btn-secondary">
-            Browse templates
-          </Link>
-        </div>
-        <ul className="templates">
-          {TEMPLATES.map((t) => (
-            <li key={t.key} className="template">
-              <TemplateThumb kind={t.key} />
-              <h3 className="template-name">{t.name}</h3>
-              <p className="template-use">{t.use}</p>
-            </li>
-          ))}
-        </ul>
+        <h2 className="section-title">Or start from a clean template</h2>
+        <p className="section-lead">
+          Every template below is a real page, filled in. Write your details once, switch layouts
+          freely, and download the PDF for free.
+        </p>
+        <TemplateShelf items={SHELF} onUse={() => navigate(links.build)} />
       </div>
     </section>
   );

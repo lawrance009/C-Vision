@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AppShell from "../components/app/AppShell";
 import Modal from "../components/ui/Modal";
-import TemplateThumb from "../components/TemplateThumb";
-import { thumbKind } from "../lib/templates";
+import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
+import { SAMPLE_CV, layoutFor } from "../lib/templates";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
@@ -456,7 +456,9 @@ export default function AnalyzeCV() {
               className="tpl-option"
               onClick={() => setTemplateId(t.template_id)}
             >
-              <TemplateThumb kind={thumbKind(t.category || t.name)} />
+              <PaperPreview className="pick-paper">
+                <CVDocument cv={SAMPLE_CV} layout={layoutFor(t.category || t.name)} />
+              </PaperPreview>
               <span>{t.name}</span>
             </button>
           ))}

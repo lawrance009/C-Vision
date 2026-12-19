@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AppShell from "../components/app/AppShell";
-import TemplateThumb from "../components/TemplateThumb";
-import { thumbKind } from "../lib/templates";
+import TemplateShelf from "../components/cv/TemplateShelf";
+import { LAYOUTS, layoutFor } from "../lib/templates";
 import { api } from "../lib/api";
 
 export default function TemplateSelection() {
@@ -61,17 +61,14 @@ export default function TemplateSelection() {
           <p>Templates haven't been added to this server yet. Run seed_templates.py in the backend folder.</p>
         </div>
       ) : (
-        <ul className="tpl-grid">
-          {templates.map((t) => (
-            <li key={t.template_id}>
-              <button type="button" className="tpl" onClick={() => navigate(`/build/${t.template_id}`)}>
-                <TemplateThumb kind={thumbKind(t.category || t.name)} />
-                <span className="tpl-name">{t.name}</span>
-                <span className="tpl-desc">{t.description}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <TemplateShelf
+          items={templates.map((t) => {
+            const layout = layoutFor(t.category || t.name);
+            const info = LAYOUTS.find((l) => l.key === layout);
+            return { id: t.template_id, layout, name: t.name, use: t.description || info.use, tags: info.tags };
+          })}
+          onUse={(t) => navigate(`/build/${t.id}`)}
+        />
       )}
     </AppShell>
   );
