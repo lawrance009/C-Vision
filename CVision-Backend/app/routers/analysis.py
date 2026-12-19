@@ -10,11 +10,17 @@ from app.database import get_database
 from app.routers.auth import get_current_user
 from app.models import JobDescription, AnalysisResult, AnalysisStatus
 from app.services.resume_parser import parse_resume
-from app.services.ai_service import AIServiceError, analyze_resume_job_fit, create_optimized_cv_data
+from app.services.ai_service import AIServiceError, match_cv_to_job, create_optimized_cv_data
+from app.services.matching import AIMatch, build_result
 from app.models import CVData
 from bson import ObjectId
 from datetime import datetime
+from fastapi.concurrency import run_in_threadpool
+from pydantic import ValidationError
+import logging
 import os
+
+log = logging.getLogger("cvision.analysis")
 
 router = APIRouter()
 
@@ -29,22 +35,6 @@ def _clean_list(value) -> list:
     if isinstance(value, str) and value.strip():
         return [value.strip()]
     return []
-
-
-def _normalize_analysis(raw: dict) -> dict:
-    try:
-        score = float(raw.get("fit_score", 0))
-    except (TypeError, ValueError):
-        raise AIServiceError("The AI returned an unreadable result. Try again.")
-    return {
-        "fit_score": max(0.0, min(100.0, score)),
-        "strengths": _clean_list(raw.get("strengths")),
-        "weaknesses": _clean_list(raw.get("weaknesses")),
-        "missing_keywords": _clean_list(raw.get("missing_keywords")),
-        "recommendations": _clean_list(raw.get("recommendations")),
-        "detailed_analysis": raw.get("detailed_analysis") if isinstance(raw.get("detailed_analysis"), dict) else {},
-        "semantic_analysis": raw.get("semantic_analysis") if isinstance(raw.get("semantic_analysis"), dict) else {},
-    }
 
 
 def _normalize_cv_data(raw: dict) -> dict:
@@ -100,8 +90,8 @@ async def upload_resume(
                 detail="That file is over 5 MB. Export a smaller PDF and try again."
             )
         
-        # Parse resume text
-        resume_text = parse_resume(file_content, file_ext)
+        # Parse resume text (CPU work: keep it off the event loop)
+        resume_text = await run_in_threadpool(parse_resume, file_content, file_ext)
         
         if not resume_text or len(resume_text.strip()) < 50:
             raise HTTPException(
@@ -135,7 +125,7 @@ async def upload_resume(
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error processing resume: {e!r}")
+        log.warning("resume.parse_failed", extra={"ctx": {"file_type": file_ext, "error": type(e).__name__}})
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="We couldn't read that file. Check it opens normally, then try again."
@@ -259,30 +249,48 @@ async def analyze_resume(
             detail="That job description is very long. Paste just the role and its requirements."
         )
     
-    # Perform AI analysis
+    # Matching engine v2: the AI reads, the code decides (app/services/matching.py).
+    # The AI call is blocking, so it runs in a worker thread instead of freezing the server.
     try:
-        analysis_result = _normalize_analysis(
-            analyze_resume_job_fit(resume["resume_text"], job_description_text_final)
-        )
+        raw = await run_in_threadpool(match_cv_to_job, resume["resume_text"], job_description_text_final)
+        match = AIMatch.model_validate(raw)
     except AIServiceError as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
-    
+    except ValidationError as e:
+        log.warning("ai.match.invalid", extra={"ctx": {"errors": len(e.errors()), "first": e.errors()[0].get("type")}})
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The AI returned a result we couldn't check, so we're not showing a score. Try again.",
+        )
+
+    analysis_result = build_result(match, resume["resume_text"])
+    unverified = sum(1 for r in analysis_result["requirements"] if not r["verified"])
+    log.info(
+        "analysis.done",
+        extra={"ctx": {
+            "verdict": analysis_result["verdict"],
+            "score": analysis_result["fit_score"],
+            "requirements": len(analysis_result["requirements"]),
+            "unverified_quotes": unverified,
+        }},
+    )
+
+    job_title_final = (job_title or "").strip()[:200] or analysis_result.pop("detected_job_title", "") or None
+    company_final = (company or "").strip()[:200] or analysis_result.pop("detected_company", "") or None
+    analysis_result.pop("detected_job_title", None)
+    analysis_result.pop("detected_company", None)
+
     # Save analysis to database
     analysis_doc = {
         "user_id": current_user["id"],
         "resume_id": resume_id,
         "job_description_id": job_description_id_final,
         "job_description_text": job_description_text_final,  # Store for later use
-        "job_title": (job_title or "").strip()[:200] or None,
-        "company": (company or "").strip()[:200] or None,
+        "job_title": job_title_final,
+        "company": company_final,
         "resume_file_name": resume.get("file_name"),
-        "fit_score": float(analysis_result.get("fit_score", 0)),
-        "strengths": analysis_result.get("strengths", []),
-        "weaknesses": analysis_result.get("weaknesses", []),
-        "missing_keywords": analysis_result.get("missing_keywords", []),
-        "recommendations": analysis_result.get("recommendations", []),
-        "detailed_analysis": analysis_result.get("detailed_analysis", {}),
-        "semantic_analysis": analysis_result.get("semantic_analysis", {}),
+        **analysis_result,
+        "engine": "v2",
         "status": AnalysisStatus.COMPLETED.value,
         "created_at": datetime.utcnow()
     }
@@ -294,6 +302,8 @@ async def analyze_resume(
         "analysis_id": analysis_id,
         "resume_id": resume_id,
         "job_description_id": job_description_id_final,
+        "job_title": job_title_final,
+        "company": company_final,
         **analysis_result
     }
 
@@ -339,6 +349,10 @@ async def get_analysis_result(
             "recommendations": analysis["recommendations"],
             "detailed_analysis": analysis.get("detailed_analysis", {}),
             "semantic_analysis": analysis.get("semantic_analysis", {}),
+            "verdict": analysis.get("verdict"),
+            "requirements": analysis.get("requirements", []),
+            "score_breakdown": analysis.get("score_breakdown"),
+            "gaps": analysis.get("gaps", []),
             "status": analysis["status"],
             "job_title": analysis.get("job_title"),
             "company": analysis.get("company"),
@@ -347,7 +361,7 @@ async def get_analysis_result(
         }
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="That check could not be found."
@@ -381,6 +395,10 @@ async def get_analysis_history(
             "resume_id": analysis["resume_id"],
             "job_description_id": analysis.get("job_description_id"),
             "fit_score": analysis["fit_score"],
+            "verdict": analysis.get("verdict"),
+            "gaps": analysis.get("gaps", [])[:3],
+            "requirements_total": len(analysis.get("requirements", [])),
+            "requirements_met": sum(1 for r in analysis.get("requirements", []) if r.get("status") == "met"),
             "status": analysis["status"],
             "job_title": analysis.get("job_title"),
             "company": analysis.get("company"),
@@ -493,7 +511,7 @@ async def create_optimized_cv(
     except AIServiceError as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
     except Exception as e:
-        print(f"Optimized CV data didn't validate: {e!r}")
+        log.warning("ai.optimize.invalid", extra={"ctx": {"error": type(e).__name__}})
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The AI returned a CV we couldn't use. Try again."

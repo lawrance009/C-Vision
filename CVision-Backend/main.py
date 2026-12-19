@@ -3,13 +3,22 @@ CVision Backend - FastAPI Main Application
 This is the entry point for our backend API server.
 """
 
+import logging
+import os
+import re
+import time
+import uuid
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from dotenv import load_dotenv
-import os
+
+from app.logging_setup import request_id, setup_logging
 
 # Load environment variables
 load_dotenv()
+setup_logging()
+log = logging.getLogger("cvision.http")
 
 # Create FastAPI app instance
 app = FastAPI(
@@ -33,6 +42,32 @@ app.add_middleware(
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+
+_RID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    """Give every request an ID, time it, and log one line for it (no bodies, no query strings)."""
+    incoming = request.headers.get("x-request-id", "")
+    rid = incoming if _RID.match(incoming) else uuid.uuid4().hex[:12]
+    token = request_id.set(rid)
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        log.exception("request.crashed", extra={"ctx": {"method": request.method, "path": request.url.path}})
+        response = JSONResponse(
+            status_code=500,
+            content={"detail": "Something went wrong on our side. Try again.", "request_id": rid},
+        )
+    ms = round((time.perf_counter() - started) * 1000)
+    level = logging.WARNING if response.status_code >= 500 else logging.INFO
+    log.log(level, "request", extra={"ctx": {"method": request.method, "path": request.url.path, "status": response.status_code, "ms": ms}})
+    response.headers["X-Request-ID"] = rid
+    request_id.reset(token)
+    return response
 
 
 @app.exception_handler(RequestValidationError)

@@ -3,12 +3,15 @@ Database Connection Module
 Handles MongoDB connection and database operations.
 """
 
-from pymongo import MongoClient
-from pymongo.database import Database
-from dotenv import load_dotenv
+import logging
 import os
 
+from dotenv import load_dotenv
+from pymongo import MongoClient
+from pymongo.database import Database
+
 load_dotenv()
+log = logging.getLogger("cvision.db")
 
 # MongoDB connection settings
 MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
@@ -30,9 +33,10 @@ def get_database() -> Database:
     global _database, _client
     
     if _database is None:
-        _client = MongoClient(MONGODB_URI)
+        # Fail in seconds, not 30, when the database is unreachable.
+        _client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
         _database = _client[DATABASE_NAME]
-        print(f"[SUCCESS] Connected to MongoDB: {DATABASE_NAME}")
+        log.info("db.client_created", extra={"ctx": {"database": DATABASE_NAME}})
     
     return _database
 
@@ -42,5 +46,5 @@ def close_database():
     global _client
     if _client:
         _client.close()
-        print("[INFO] MongoDB connection closed")
+        log.info("db.closed")
 

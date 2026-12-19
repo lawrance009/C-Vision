@@ -3,12 +3,17 @@ AI Service for Resume Analysis
 Uses OpenAI API for semantic analysis and recommendations
 """
 
-from openai import OpenAI
-from dotenv import load_dotenv
+import json
+import logging
 import os
+import time
 from typing import Dict, List
 
+from dotenv import load_dotenv
+from openai import OpenAI
+
 load_dotenv()
+log = logging.getLogger("cvision.ai")
 
 # Initialize OpenAI client
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY") or "missing")
@@ -21,92 +26,85 @@ class AIServiceError(Exception):
 NOT_CONFIGURED = "AI analysis isn't configured on this server (missing OPENAI_API_KEY)."
 
 
-def analyze_resume_job_fit(resume_text: str, job_description: str) -> Dict:
+MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+MAX_CV_CHARS = 20000
+
+MATCH_SYSTEM = (
+    "You audit a CV against a job description for a careers tool whose promise is honesty. "
+    "You never invent experience. You return only JSON."
+)
+
+MATCH_PROMPT = """Read the job description and the CV below.
+
+1. List the job's requirements (at most 15). Merge duplicates. For each one:
+   - "requirement": a short phrase in plain English, as the job states it
+   - "skill": the core skill or credential in 1-4 words (e.g. "React", "RN license", "Team leadership")
+   - "importance": "must" if the job says required, must, minimum, or lists it as a core duty; "nice" if preferred, bonus, plus, or nice to have
+2. For each requirement, decide from the CV only:
+   - "status": "met" (clearly shown), "partial" (related or weaker evidence, e.g. fewer years), or "missing"
+   - "evidence": for met or partial, copy ONE sentence or phrase from the CV, word for word, that proves it. Do not paraphrase. Empty for missing.
+   - "note": one short sentence explaining the decision (e.g. "3 years asked, about 2 shown").
+3. "summary": two sentences on the overall fit, plain and direct.
+4. "recommendations": up to 5 concrete next steps. Only suggest adding things to the CV if the CV suggests the person has done them; otherwise suggest learning.
+5. "job_title" and "company" if the job description states them, else "".
+
+Return JSON with exactly these keys:
+{{"job_title": "", "company": "", "requirements": [{{"requirement": "", "skill": "", "importance": "must", "status": "met", "evidence": "", "note": ""}}], "summary": "", "recommendations": []}}
+
+JOB DESCRIPTION:
+<<<
+{job}
+>>>
+
+CV:
+<<<
+{cv}
+>>>"""
+
+
+def match_cv_to_job(resume_text: str, job_description: str) -> Dict:
     """
-    Analyze how well a resume matches a job description using AI
-    
-    Args:
-        resume_text: Extracted text from resume
-        job_description: Job description text
-        
-    Returns:
-        dict: Analysis results with fit score, strengths, weaknesses, etc.
+    One structured AI call: the job's requirements, each with a status and a
+    verbatim quote from the CV. The caller validates it (matching.AIMatch),
+    checks the quotes and decides the verdict in code.
     """
-    
     if not os.getenv("OPENAI_API_KEY"):
         raise AIServiceError(NOT_CONFIGURED)
 
+    started = time.perf_counter()
     try:
-        # Create a comprehensive prompt for explicit and detailed analysis
-        prompt = f"""You are an expert resume analyzer and career advisor. Provide a VERY EXPLICIT and DETAILED analysis of how well this resume matches the job description.
-
-RESUME:
-{resume_text}
-
-JOB DESCRIPTION:
-{job_description}
-
-Provide an extremely detailed and explicit analysis in the following JSON format:
-{{
-    "fit_score": <number between 0-100>,
-    "strengths": [<list of 5-8 specific strengths with examples from the resume>],
-    "weaknesses": [<list of 5-8 specific weaknesses with explanations of what's missing>],
-    "missing_keywords": [<list of important keywords from job description not found in resume>],
-    "recommendations": [<list of 5-8 detailed, actionable recommendations with specific examples>],
-    "detailed_analysis": {{
-        "summary": "<2-3 sentences summarizing the overall match>",
-        "skill_analysis": "<explicit analysis of skill match with specific examples>",
-        "experience_analysis": "<explicit analysis of experience relevance with specific examples>",
-        "education_analysis": "<explicit analysis of education match>",
-        "keyword_coverage": "<explicit analysis of keyword coverage>",
-        "improvement_areas": "<explicit list of areas that need improvement>"
-    }},
-    "semantic_analysis": {{
-        "skill_match": <number between 0-1>,
-        "experience_match": <number between 0-1>,
-        "education_match": <number between 0-1>
-    }}
-}}
-
-IMPORTANT: Be extremely explicit, specific, and detailed. Include concrete examples from both the resume and job description. Explain WHY each strength/weakness matters for this specific job."""
-
         response = client.chat.completions.create(
-            model="gpt-4o-mini",  # Using cost-effective model
+            model=MODEL,
             messages=[
-                {
-                    "role": "system",
-                    "content": "You are an expert career advisor and resume analyst. Provide extremely detailed, explicit, and actionable feedback with specific examples. Be thorough and comprehensive in your analysis."
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
+                {"role": "system", "content": MATCH_SYSTEM},
+                {"role": "user", "content": MATCH_PROMPT.format(job=job_description, cv=resume_text[:MAX_CV_CHARS])},
             ],
-            temperature=0.7,
-            max_tokens=2500
+            response_format={"type": "json_object"},
+            temperature=0,
+            seed=7,
+            max_tokens=2500,
+            timeout=60,
         )
-        
-        # Parse the response
-        analysis_text = response.choices[0].message.content
-        
-        # Try to extract JSON from the response
-        import json
-        import re
-        
-        # Look for JSON in the response
-        json_match = re.search(r'\{.*\}', analysis_text, re.DOTALL)
-        if json_match:
-            analysis_data = json.loads(json_match.group())
-        else:
-            # Fallback: parse manually or return structured response
-            raise ValueError("Could not parse AI response as JSON")
-        
-        return analysis_data
-        
+        data = json.loads(response.choices[0].message.content or "{}")
     except Exception as e:
-        print(f"Error in AI analysis: {e!r}")
-        # Never return made-up results: tell the caller it failed.
+        log.warning("ai.match.failed", extra={"ctx": {"error": type(e).__name__, "ms": _ms(started)}})
         raise AIServiceError("The AI analysis failed. Try again in a moment.") from e
+
+    usage = getattr(response, "usage", None)
+    log.info(
+        "ai.match.ok",
+        extra={"ctx": {
+            "model": MODEL,
+            "ms": _ms(started),
+            "prompt_tokens": getattr(usage, "prompt_tokens", None),
+            "completion_tokens": getattr(usage, "completion_tokens", None),
+        }},
+    )
+    return data
+
+
+def _ms(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
 
 
 def extract_keywords(text: str) -> List[str]:
@@ -247,7 +245,7 @@ Return ONLY valid JSON in this exact format (no markdown, no code blocks, just p
 Remember: Extract EVERYTHING. Be thorough. Don't miss any details."""
 
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=MODEL,
             messages=[
                 {
                     "role": "system",
@@ -281,5 +279,5 @@ Remember: Extract EVERYTHING. Be thorough. Don't miss any details."""
                 raise ValueError("Could not parse AI response as JSON")
         
     except Exception as e:
-        print(f"Error creating optimized CV data: {e!r}")
+        log.warning("ai.optimize.failed", extra={"ctx": {"error": type(e).__name__}})
         raise AIServiceError("Creating the optimized CV failed. Try again in a moment.") from e
