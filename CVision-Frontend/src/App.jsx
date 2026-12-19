@@ -9,6 +9,7 @@ import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
+import Jobs from "./pages/Jobs";
 import TemplateSelection from "./pages/TemplateSelection";
 import CVBuilder from "./pages/CVBuilder";
 import AnalyzeCV from "./pages/AnalyzeCV";
@@ -54,6 +55,7 @@ function AnimatedRoutes() {
         <Route path="/templates" element={guarded(<TemplateSelection />)} />
         <Route path="/build/:templateId" element={guarded(<CVBuilder />)} />
         <Route path="/analyze" element={guarded(<AnalyzeCV />)} />
+        <Route path="/jobs" element={guarded(<Jobs />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AnimatePresence>

@@ -563,3 +563,41 @@
     grid-row: 2;
   }
 }
+
+/* ---------- Base CV in the check form ---------- */
+.base-cv {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.base-cv-icon {
+  flex: none;
+  font-size: 28px;
+  color: var(--pencil);
+}
+
+.base-cv-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.base-cv-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-cv-meta {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.base-cv-back {
+  margin-top: var(--s-2);
+}

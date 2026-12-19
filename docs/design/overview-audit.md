@@ -1,6 +1,6 @@
 # Overview (dashboard) audit and draft
 
-Status: draft for review. Nothing here is built yet.
+Status: approved and built (overview, Jobs page, base CV in the check form). Analysis page waits for the blueprint.
 The analysis page waits for your blueprint.
 
 ## 1. How this was studied

@@ -16,6 +16,7 @@ import {
   AiOutlineCloseCircle,
   AiOutlineCloudUpload,
   AiOutlineExclamationCircle,
+  AiOutlineFilePdf,
 } from "react-icons/ai";
 import "./analyze.css";
 
@@ -299,6 +300,15 @@ export default function AnalyzeCV() {
   }));
   const [file, setFile] = useState(null);
   const [fileError, setFileError] = useState("");
+  // The base CV from earlier checks: used unless the user picks another file.
+  const [base, setBase] = useState(null);
+  const [useBase, setUseBase] = useState(true);
+
+  useEffect(() => {
+    api("/api/analysis/resumes", { token })
+      .then((list) => setBase(list.find((r) => r.is_base) || null))
+      .catch(() => setBase(null));
+  }, [token]);
   const [error, setError] = useState("");
   const [stage, setStage] = useState(-1); // -1 idle, 0..2 running
   const [result, setResult] = useState(null);
@@ -326,7 +336,8 @@ export default function AnalyzeCV() {
       .finally(() => setLoadingResult(false));
   }, [analysisId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ready = job.description.trim().length > 0 && file && stage === -1;
+  const withBase = useBase && base && !file;
+  const ready = job.description.trim().length > 0 && (file || withBase) && stage === -1;
 
   const run = async (e) => {
     e.preventDefault();
@@ -334,13 +345,21 @@ export default function AnalyzeCV() {
     setError("");
     try {
       setStage(0);
-      const form = new FormData();
-      form.append("file", file);
-      const uploaded = await api("/api/analysis/upload", { method: "POST", form, token, timeout: 60000 });
+      let resumeId = base?.resume_id;
+      if (!withBase) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("make_base", "true"); // the CV you check with last becomes your base CV
+        const uploaded = await api("/api/analysis/upload", { method: "POST", form, token, timeout: 60000 });
+        resumeId = uploaded.resume_id;
+        setBase({ resume_id: resumeId, file_name: file.name, is_base: true });
+        setUseBase(true);
+        setFile(null);
+      }
 
       setStage(1);
       const fd = new FormData();
-      fd.append("resume_id", uploaded.resume_id);
+      fd.append("resume_id", resumeId);
       fd.append("job_description_text", job.description);
       if (job.title.trim()) fd.append("job_title", job.title.trim());
       if (job.company.trim()) fd.append("company", job.company.trim());
@@ -398,7 +417,7 @@ export default function AnalyzeCV() {
   const showForm = !analysisId && !result;
 
   return (
-    <AppShell title="Check a CV">
+    <AppShell title="Check a job">
       {loadingResult ? (
         <div className="route-loading">
           <span className="spinner" />
@@ -471,14 +490,41 @@ export default function AnalyzeCV() {
               <h3 className="check-h" id="cv-h">
                 <span className="check-n">2</span> Your CV
               </h3>
-              <FileDrop
-                file={file}
-                error={fileError}
-                onFile={(f, err) => {
-                  setFile(f);
-                  setFileError(err);
-                }}
-              />
+              {base && useBase && !file ? (
+                <div className="base-cv">
+                  <AiOutlineFilePdf className="base-cv-icon" aria-hidden="true" />
+                  <div className="base-cv-text">
+                    <p className="base-cv-name">{base.file_name}</p>
+                    <p className="base-cv-meta">Your base CV, used for every check</p>
+                  </div>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setUseBase(false)}>
+                    Use another file
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <FileDrop
+                    file={file}
+                    error={fileError}
+                    onFile={(f, err) => {
+                      setFile(f);
+                      setFileError(err);
+                    }}
+                  />
+                  {base && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm base-cv-back"
+                      onClick={() => {
+                        setFile(null);
+                        setUseBase(true);
+                      }}
+                    >
+                      Use {base.file_name} instead
+                    </button>
+                  )}
+                </>
+              )}
               <p className="check-privacy">Your CV is only visible to you.</p>
             </section>
           </div>
@@ -493,7 +539,11 @@ export default function AnalyzeCV() {
             <button type="submit" className="btn btn-primary btn-lg" disabled={!ready}>
               Check my CV
             </button>
-            {!ready && <p className="field-hint">Add the job description and your CV to continue.</p>}
+            {!ready && stage === -1 && (
+              <p className="field-hint">
+                {base ? "Paste the job description to continue." : "Add the job description and your CV to continue."}
+              </p>
+            )}
           </div>
         </form>
       )}

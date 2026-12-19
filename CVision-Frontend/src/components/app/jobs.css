@@ -1,0 +1,230 @@
+/* Jobs table: a real table on wide screens, stacked rows on phones. */
+
+.jobs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-bottom: var(--s-4);
+}
+
+.chip-n {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.chip[aria-pressed="true"] .chip-n {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.jobs-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  font-size: var(--t-sm);
+}
+
+.jobs-table th {
+  padding: var(--s-3) var(--s-4);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink-3);
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+
+.jobs-table td {
+  padding: var(--s-4);
+  vertical-align: middle;
+}
+
+.jobs-table tbody tr + tr td {
+  box-shadow: inset 0 1px 0 var(--rule);
+}
+
+.jobs-table tbody tr {
+  transition: background-color var(--dur) var(--ease-out);
+}
+
+.jobs-table tbody tr:hover {
+  background: var(--desk);
+}
+
+.jobs-table tbody tr:last-child td:first-child {
+  border-bottom-left-radius: 16px;
+}
+
+.jobs-table tbody tr:last-child td:last-child {
+  border-bottom-right-radius: 16px;
+}
+
+.jobs-table tr[data-stage="closed"] {
+  opacity: 0.55;
+}
+
+.jobs-role {
+  width: 38%;
+}
+
+.jobs-link {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.jobs-link:hover {
+  color: var(--pencil);
+}
+
+.jobs-link:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.jobs-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.jobs-gaps {
+  color: var(--ink-2);
+}
+
+.jobs-answer {
+  white-space: nowrap;
+}
+
+.jobs-answer > span:last-child {
+  margin-left: var(--s-2);
+  font-weight: 600;
+  color: var(--pencil);
+}
+
+.jobs-answer[data-tone="sharpen"] > span:last-child {
+  color: var(--amber);
+}
+
+.jobs-answer[data-tone="learn"] > span:last-child {
+  color: var(--ink-2);
+}
+
+.jobs-answer .vicon {
+  vertical-align: middle;
+}
+
+.jobs-proof-n {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.jobs-proof-label {
+  display: none;
+}
+
+.jobs-date {
+  white-space: nowrap;
+  text-align: right;
+  color: var(--ink-3);
+}
+
+th.jobs-date {
+  text-align: right;
+}
+
+.stage-select {
+  min-height: 36px;
+  padding: 0 30px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--desk) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7896' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  appearance: none;
+  cursor: pointer;
+}
+
+.stage-select:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+tr[data-stage="applied"] .stage-select,
+tr[data-stage="interview"] .stage-select,
+tr[data-stage="offer"] .stage-select {
+  background-color: var(--pencil-wash);
+  color: var(--pencil);
+}
+
+/* Phones: each row becomes a card. */
+@media (max-width: 720px) {
+  .jobs-table,
+  .jobs-table tbody,
+  .jobs-table tr,
+  .jobs-table td {
+    display: block;
+  }
+
+  .jobs-table {
+    background: none;
+    box-shadow: none;
+  }
+
+  .jobs-table thead {
+    display: none;
+  }
+
+  .jobs-table tbody {
+    display: grid;
+    gap: var(--s-3);
+  }
+
+  .jobs-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-4);
+    border-radius: 16px;
+    background: var(--paper);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+
+  .jobs-table tbody tr + tr td,
+  .jobs-table td {
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .jobs-role {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .jobs-proof {
+    align-self: center;
+    text-align: right;
+    color: var(--ink-2);
+  }
+
+  .jobs-proof-label {
+    display: inline;
+    font-weight: 400;
+  }
+
+  .jobs-stage {
+    grid-column: 1;
+  }
+
+  .jobs-date {
+    align-self: center;
+  }
+}

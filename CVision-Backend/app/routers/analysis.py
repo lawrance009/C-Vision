@@ -12,11 +12,12 @@ from app.models import JobDescription, AnalysisResult, AnalysisStatus
 from app.services.resume_parser import parse_resume
 from app.services.ai_service import AIServiceError, match_cv_to_job, create_optimized_cv_data
 from app.services.matching import AIMatch, build_result
+from app.services.next_steps import STAGES, next_steps, skills_to_learn
 from app.models import CVData
 from bson import ObjectId
 from datetime import datetime
 from fastapi.concurrency import run_in_threadpool
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 import logging
 import os
 
@@ -61,6 +62,7 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 @router.post("/upload")
 async def upload_resume(
     file: UploadFile = File(...),
+    make_base: bool = Form(False),
     current_user: dict = Depends(get_current_user)
 ):
     """
@@ -112,6 +114,9 @@ async def upload_resume(
             "updated_at": datetime.utcnow()
         }
         
+        if make_base:
+            resumes_collection.update_many({"user_id": current_user["id"]}, {"$set": {"is_base": False}})
+            resume_doc["is_base"] = True
         result = resumes_collection.insert_one(resume_doc)
         resume_id = str(result.inserted_id)
         
@@ -291,6 +296,7 @@ async def analyze_resume(
         "resume_file_name": resume.get("file_name"),
         **analysis_result,
         "engine": "v2",
+        "stage": "checked",
         "status": AnalysisStatus.COMPLETED.value,
         "created_at": datetime.utcnow()
     }
@@ -368,47 +374,117 @@ async def get_analysis_result(
         )
 
 
-@router.get("/history")
-async def get_analysis_history(
-    current_user: dict = Depends(get_current_user)
-):
-    """
-    Get all analyses for the current user
-    
-    Args:
-        current_user: Current authenticated user
-        
-    Returns:
-        list: List of analyses
-    """
+def _history_item(analysis: dict) -> dict:
+    reqs = analysis.get("requirements", [])
+    return {
+        "analysis_id": str(analysis["_id"]),
+        "resume_id": analysis["resume_id"],
+        "job_description_id": analysis.get("job_description_id"),
+        "fit_score": analysis["fit_score"],
+        "verdict": analysis.get("verdict"),
+        "stage": analysis.get("stage", "checked"),
+        "gaps": analysis.get("gaps", []),
+        # Skill and status only (no evidence text) for the overview.
+        "skills": [{"skill": r.get("skill"), "status": r.get("status"), "importance": r.get("importance")} for r in reqs],
+        "requirements_total": len(reqs),
+        "requirements_met": sum(1 for r in reqs if r.get("status") == "met"),
+        "musts_total": sum(1 for r in reqs if r.get("importance") == "must"),
+        "musts_met": sum(1 for r in reqs if r.get("importance") == "must" and r.get("status") == "met"),
+        "status": analysis["status"],
+        "job_title": analysis.get("job_title"),
+        "company": analysis.get("company"),
+        "resume_file_name": analysis.get("resume_file_name"),
+        "created_at": analysis["created_at"].isoformat(),
+        "updated_at": (analysis.get("stage_updated_at") or analysis["created_at"]).isoformat(),
+    }
+
+
+def _history(user_id: str, limit: int = 100) -> list:
     db = get_database()
-    analyses_collection = db["analyses"]
-    
-    analyses = list(analyses_collection.find({
-        "user_id": current_user["id"]
-    }).sort("created_at", -1).limit(20))
-    
-    result = []
-    for analysis in analyses:
-        result.append({
-            "analysis_id": str(analysis["_id"]),
-            "resume_id": analysis["resume_id"],
-            "job_description_id": analysis.get("job_description_id"),
-            "fit_score": analysis["fit_score"],
-            "verdict": analysis.get("verdict"),
-            "gaps": analysis.get("gaps", []),
-            # Skill and status only (no evidence text) for the dashboard's skill map.
-            "skills": [{"skill": r.get("skill"), "status": r.get("status"), "importance": r.get("importance")} for r in analysis.get("requirements", [])],
-            "requirements_total": len(analysis.get("requirements", [])),
-            "requirements_met": sum(1 for r in analysis.get("requirements", []) if r.get("status") == "met"),
-            "status": analysis["status"],
-            "job_title": analysis.get("job_title"),
-            "company": analysis.get("company"),
-            "resume_file_name": analysis.get("resume_file_name"),
-            "created_at": analysis["created_at"].isoformat()
+    cursor = db["analyses"].find({"user_id": user_id}).sort("created_at", -1).limit(limit)
+    return [_history_item(a) for a in cursor]
+
+
+@router.get("/history")
+async def get_analysis_history(current_user: dict = Depends(get_current_user)):
+    """All checks for the current user, newest first."""
+    return _history(current_user["id"])
+
+
+class StageUpdate(BaseModel):
+    stage: str
+
+
+@router.patch("/{analysis_id}/stage")
+async def set_stage(analysis_id: str, body: StageUpdate, current_user: dict = Depends(get_current_user)):
+    """Move a job along: checked, cv_ready, applied, interview, offer, closed."""
+    if body.stage not in STAGES:
+        raise HTTPException(status_code=400, detail="That isn't a stage CVision knows.")
+    try:
+        oid = ObjectId(analysis_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="That check could not be found.")
+    res = get_database()["analyses"].update_one(
+        {"_id": oid, "user_id": current_user["id"]},
+        {"$set": {"stage": body.stage, "stage_updated_at": datetime.utcnow()}},
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="That check could not be found.")
+    log.info("analysis.stage", extra={"ctx": {"stage": body.stage}})
+    return {"analysis_id": analysis_id, "stage": body.stage}
+
+
+def _resumes(user_id: str) -> list:
+    db = get_database()
+    docs = list(db["resumes"].find({"user_id": user_id}).sort("created_at", -1).limit(20))
+    flagged = next((d for d in docs if d.get("is_base")), None)
+    base_id = (flagged or (docs[0] if docs else {})).get("_id")
+    out = []
+    for d in docs:
+        rid = str(d["_id"])
+        out.append({
+            "resume_id": rid,
+            "file_name": d.get("file_name"),
+            "created_at": d["created_at"].isoformat() if d.get("created_at") else None,
+            "is_base": d["_id"] == base_id,
+            "checks": db["analyses"].count_documents({"user_id": user_id, "resume_id": rid}),
+            # The top of the CV, for the page thumbnail. The user's own text.
+            "preview": (d.get("resume_text") or "")[:900],
         })
-    
-    return result
+    return out
+
+
+@router.get("/resumes")
+async def list_resumes(current_user: dict = Depends(get_current_user)):
+    """Uploaded CVs, newest first. The base CV is the one flagged, else the newest."""
+    return _resumes(current_user["id"])
+
+
+@router.put("/resumes/{resume_id}/base")
+async def set_base_resume(resume_id: str, current_user: dict = Depends(get_current_user)):
+    db = get_database()
+    try:
+        oid = ObjectId(resume_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="That CV could not be found.")
+    if not db["resumes"].find_one({"_id": oid, "user_id": current_user["id"]}):
+        raise HTTPException(status_code=404, detail="That CV could not be found.")
+    db["resumes"].update_many({"user_id": current_user["id"]}, {"$set": {"is_base": False}})
+    db["resumes"].update_one({"_id": oid}, {"$set": {"is_base": True}})
+    return {"resume_id": resume_id, "is_base": True}
+
+
+@router.get("/overview")
+async def overview(current_user: dict = Depends(get_current_user)):
+    """Everything the overview needs in one call; the rules live in services/next_steps.py."""
+    checks = _history(current_user["id"])
+    resumes = _resumes(current_user["id"])
+    return {
+        "checks": checks,
+        "next_steps": next_steps(checks),
+        "skills_to_learn": skills_to_learn(checks),
+        "base_resume": next((r for r in resumes if r["is_base"]), None),
+    }
 
 
 @router.post("/create-optimized-cv")
@@ -533,6 +609,10 @@ async def create_optimized_cv(
     
     result = cvs_collection.insert_one(cv_doc)
     cv_id = str(result.inserted_id)
+    if analysis.get("stage", "checked") == "checked":
+        analyses_collection.update_one(
+            {"_id": analysis["_id"]}, {"$set": {"stage": "cv_ready", "stage_updated_at": datetime.utcnow()}}
+        )
     
     return {
         "cv_id": cv_id,

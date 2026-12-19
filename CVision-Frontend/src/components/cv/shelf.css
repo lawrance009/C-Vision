@@ -7,28 +7,6 @@
   margin-top: var(--s-5);
 }
 
-.chip {
-  padding: 6px 14px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-pill);
-  background: var(--paper);
-  color: var(--ink-2);
-  font-size: var(--t-sm);
-  font-weight: 500;
-  transition: background-color 0.18s, color 0.18s, border-color 0.18s;
-}
-
-.chip:hover {
-  border-color: var(--ink-3);
-  color: var(--ink);
-}
-
-.chip[aria-pressed="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
-}
-
 .shelf {
   position: relative;
   display: grid;

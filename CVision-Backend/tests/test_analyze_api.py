@@ -1,5 +1,7 @@
 """End-to-end /api/analysis/analyze with an in-memory DB and a fake AI reply."""
 
+from datetime import datetime, timedelta
+
 import mongomock
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +20,7 @@ def client(monkeypatch):
     monkeypatch.setattr(database, "_database", db)
     monkeypatch.setattr(analysis, "get_database", lambda: db)
     app.dependency_overrides[get_current_user] = lambda: {"id": "u1", "email": "x"}
-    rid = str(db["resumes"].insert_one({"user_id": "u1", "file_name": "cv.pdf", "resume_text": CV}).inserted_id)
+    rid = str(db["resumes"].insert_one({"user_id": "u1", "file_name": "cv.pdf", "resume_text": CV, "created_at": datetime.utcnow() - timedelta(days=1)}).inserted_id)
     yield TestClient(app), rid, db
     app.dependency_overrides.clear()
 
@@ -63,3 +65,26 @@ def test_every_response_gets_a_request_id(client):
     c, _, _ = client
     r = c.get("/api/health", headers={"X-Request-ID": "bad id with spaces"})
     assert len(r.headers["X-Request-ID"]) == 12
+
+
+def test_stage_base_cv_and_overview(client, monkeypatch):
+    c, rid, db = client
+    monkeypatch.setattr(analysis, "match_cv_to_job", fake_ai({
+        "requirements": [{"requirement": "React", "skill": "React", "importance": "must", "status": "met", "evidence": "patient booking app in React"}],
+    }))
+    aid = c.post("/api/analysis/analyze", data={"resume_id": rid, "job_description_text": "React required."}).json()["analysis_id"]
+
+    ov = c.get("/api/analysis/overview").json()
+    assert ov["next_steps"][0]["kind"] == "apply" and ov["checks"][0]["stage"] == "checked"
+    assert ov["base_resume"]["resume_id"] == rid and ov["base_resume"]["checks"] == 1
+
+    assert c.patch(f"/api/analysis/{aid}/stage", json={"stage": "applied"}).status_code == 200
+    assert c.patch(f"/api/analysis/{aid}/stage", json={"stage": "hired!"}).status_code == 400
+    assert c.patch("/api/analysis/000000000000000000000000/stage", json={"stage": "applied"}).status_code == 404
+    ov = c.get("/api/analysis/overview").json()
+    assert ov["checks"][0]["stage"] == "applied" and ov["next_steps"][0]["kind"] == "check"
+
+    other = str(db["resumes"].insert_one({"user_id": "u1", "file_name": "new.pdf", "resume_text": "x" * 80, "created_at": datetime.utcnow()}).inserted_id)
+    assert c.get("/api/analysis/overview").json()["base_resume"]["resume_id"] == other  # newest wins
+    assert c.put(f"/api/analysis/resumes/{rid}/base").status_code == 200
+    assert c.get("/api/analysis/overview").json()["base_resume"]["resume_id"] == rid  # flagged wins
