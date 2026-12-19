@@ -19,9 +19,13 @@ export function Hero() {
   return (
     <section className="hero">
       <div className="container">
-        <div className="hero-head">
-          <h1 className="hero-title">Paste a job. See where your CV answers it.</h1>
-          <div className="hero-side">
+        <div className="hero-photo">
+          <picture>
+            <source media="(max-width: 700px)" srcSet="/img/hero-handover-sm.webp" />
+            <img className="hero-img" src="/img/hero-handover.webp" alt="" fetchPriority="high" />
+          </picture>
+          <div className="hero-copy">
+            <h1 className="hero-title">Paste a job. See where your CV answers it.</h1>
             <p className="hero-sub">
               CVision reads the job and your CV side by side, ties every requirement to the line that
               proves it, and tells you whether to apply, sharpen your CV, or learn first.
@@ -30,13 +34,16 @@ export function Hero() {
               <Link to={links.check} className="btn btn-primary btn-lg">
                 Check my CV
               </Link>
-              <Link to={links.build} className="btn btn-secondary btn-lg">
+              <Link to={links.build} className="btn btn-glass btn-lg">
                 Build a CV
               </Link>
             </div>
           </div>
         </div>
-        <HeroLab checkLink={links.check} />
+        <div className="hero-lab" id="try">
+          <p className="hero-lab-note">Try it here. Pick a job, or paste your own.</p>
+          <HeroLab checkLink={links.check} />
+        </div>
       </div>
     </section>
   );

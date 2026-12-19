@@ -72,20 +72,14 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
       </div>
 
       <aside className="auth-aside" aria-hidden="true">
+        <img className="auth-photo" src="/img/auth-desk.webp" alt="" />
         <div className="auth-aside-inner">
-          <div className="auth-sheet">
-            <p className="as-name">Your CV</p>
-            <p className="as-line">
-              Led a team of four to ship a <mark>React Native</mark> app.
-            </p>
-            <p className="as-line">
-              Cut onboarding time by <mark>35%</mark> with a new flow.
-            </p>
-            <p className="as-line as-muted">Volunteer tutor, weekends since 2022.</p>
-            <span className="as-note as-note-1">matches "mobile apps"</span>
-            <span className="as-note as-note-2">measurable impact</span>
-          </div>
           <p className="auth-aside-quote">Every claim in your new CV comes from your real one.</p>
+          <ul className="auth-proof">
+            <li>Each requirement checked against your CV</li>
+            <li>Nothing invented to raise a score</li>
+            <li>Free PDF download</li>
+          </ul>
         </div>
       </aside>
     </div>
