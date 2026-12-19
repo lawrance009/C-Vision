@@ -21,6 +21,14 @@ from typing import Dict, List, Tuple
 from app.services.matching import evidence_in_cv, normalize
 
 TEXT_FIELDS = ("description",)
+
+# Words that inflate a claim. A sentence using one is dropped unless the
+# original CV already uses it: "Kubernetes expert" from one side project is
+# not an honest summary.
+INFLATED = (
+    "expert", "experts", "expertise", "seasoned", "world class", "world-class", "guru", "ninja",
+    "rockstar", "master", "mastery", "thought leader", "visionary", "extensive", "unparalleled",
+)
 MAX_CHANGES = 12
 
 
@@ -65,7 +73,7 @@ def guard_cv(cv: Dict, cv_text: str, requirements: List[Dict]) -> Tuple[Dict, Di
     cv["skills"] = kept
 
     # 2. Sentences that claim a missing skill the CV doesn't have.
-    banned = banned_skills(cv_text, requirements)
+    banned = banned_skills(cv_text, requirements) + [w for w in INFLATED if not mentions(w, cv_text)]
     if banned:
         removed = report["removed_sentences"]
         cv["summary"] = _strip(cv.get("summary", ""), banned, "summary", removed)
@@ -82,6 +90,8 @@ def guard_cv(cv: Dict, cv_text: str, requirements: List[Dict]) -> Tuple[Dict, Di
                         else:
                             techs.append(t)
                     item["technologies"] = techs
+    for r in report["removed_sentences"]:
+        r["reason"] = "inflated" if r["skill"] in INFLATED else "missing_skill"
     return cv, report
 
 
@@ -110,7 +120,7 @@ def verify_changes(changes, cv_text: str, banned: List[str] = ()) -> List[Dict]:
             continue
         if before and not evidence_in_cv(before, cv_text):
             continue
-        if any(mentions(b, after) for b in banned):
+        if any(mentions(b, after) for b in list(banned) + [w for w in INFLATED if not mentions(w, cv_text)]):
             continue
         out.append({"section": section, "before": before, "after": after, "reason": reason})
         if len(out) == MAX_CHANGES:

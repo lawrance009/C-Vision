@@ -9,6 +9,8 @@ import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
 import { verdictOf } from "../lib/verdict";
 import VerdictIcon from "../components/ui/VerdictIcon";
+import LearningPlan from "../components/analysis/LearningPlan";
+import RecheckButton, { ProgressNote, SupersededNote } from "../components/analysis/Recheck";
 import {
   AiFillCheckCircle,
   AiOutlineBulb,
@@ -187,6 +189,7 @@ function Results({ result, onOptimize, onReset }) {
 
   return (
     <div className="results">
+      <SupersededNote id={result.superseded_by} />
       <header className="verdict-head" data-tone={v.tone}>
         <div>
           <p className="verdict-for">
@@ -219,10 +222,22 @@ function Results({ result, onOptimize, onReset }) {
             Create a tailored copy
           </button>
         )}
+        {result.can_recheck && !result.superseded_by && <RecheckButton analysisId={result.analysis_id} />}
         <button type="button" className="btn btn-ghost" onClick={onReset}>
           Check another job
         </button>
       </div>
+
+      <ProgressNote progress={result.progress} />
+
+      {result.requirements?.length > 0 && (
+        <LearningPlan
+          key={result.analysis_id}
+          analysisId={result.analysis_id}
+          gaps={result.requirements.filter((r) => r.importance === "must" && r.status === "missing").map((r) => r.skill)}
+          initial={result.learning_plan}
+        />
+      )}
 
       {result.requirements?.length ? (
         <>

@@ -1,0 +1,279 @@
+/* Sprint 4 pieces: learning plan, re-check progress, what-changed panel. */
+
+/* ---------- Learning plan ---------- */
+.lp {
+  margin-top: var(--s-5);
+  padding: var(--s-6);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.lp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.lp-title {
+  font-size: var(--t-lg);
+  font-weight: 650;
+}
+
+.lp-lead {
+  margin-top: var(--s-1);
+  max-width: 60ch;
+  color: var(--ink-2);
+}
+
+.lp-list {
+  display: grid;
+  gap: var(--s-4);
+  margin-top: var(--s-5);
+  padding: 0;
+  list-style: none;
+}
+
+.lp-item {
+  padding: var(--s-5);
+  border-radius: 16px;
+  background: var(--desk);
+}
+
+.lp-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.lp-skill {
+  font-size: var(--t-lg);
+  font-weight: 650;
+}
+
+.lp-hours {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.lp-what {
+  margin-top: var(--s-2);
+  color: var(--ink);
+}
+
+.lp-why {
+  margin-top: var(--s-2);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.lp-why strong,
+.lp-proof strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lp-steps {
+  display: grid;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+  padding: 0;
+  list-style: none;
+}
+
+.lp-steps li {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  color: var(--ink-2);
+}
+
+.lp-step-icon {
+  flex: none;
+  margin-top: 2px;
+  font-size: 18px;
+  color: var(--pencil);
+}
+
+.lp-step-type {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lp-proof {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  margin-top: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.lp-proof svg {
+  flex: none;
+  margin-top: 2px;
+  font-size: 18px;
+  color: var(--amber);
+}
+
+/* ---------- Progress since last check ---------- */
+.pn {
+  margin-top: var(--s-6);
+  padding: var(--s-5) var(--s-6);
+  border-radius: 20px;
+  background: var(--pencil-wash);
+}
+
+.pn-title {
+  font-size: var(--t-base, 1rem);
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.pn-score {
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.pn-list {
+  display: grid;
+  gap: var(--s-1);
+  margin-top: var(--s-3);
+  padding: 0;
+  list-style: none;
+  color: var(--ink);
+}
+
+.pn-list li[data-dir="up"] {
+  font-weight: 600;
+  color: var(--pencil);
+}
+
+.pn-list li[data-dir="down"] {
+  color: var(--amber);
+}
+
+.pn-old a {
+  font-weight: 600;
+}
+
+/* ---------- What changed (builder) ---------- */
+.cp {
+  margin-bottom: var(--s-4);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.cp-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-4) var(--s-5);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 650;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cp-toggle:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: -2px;
+  border-radius: 16px;
+}
+
+.cp-count {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.cp-body {
+  padding: 0 var(--s-5) var(--s-4);
+}
+
+.cp-list {
+  display: grid;
+  gap: var(--s-4);
+  padding: 0;
+  list-style: none;
+}
+
+.cp-section {
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.cp-before {
+  margin-top: 2px;
+  font-family: var(--font-doc);
+  color: var(--ink-3);
+}
+
+.cp-after {
+  margin-top: 2px;
+  font-family: var(--font-doc);
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+
+.cp-arrow {
+  display: inline;
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--pencil);
+}
+
+.cp-reason {
+  margin-top: 4px;
+  font-size: var(--t-sm);
+  color: var(--pencil);
+}
+
+.cp-empty {
+  color: var(--ink-3);
+}
+
+.cp-guard {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  margin: 0 var(--s-5) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-radius: 12px;
+  background: var(--desk);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.cp-guard svg {
+  flex: none;
+  margin-top: 2px;
+  font-size: 18px;
+  color: var(--pencil);
+}
+
+.cp-overstated {
+  margin-top: var(--s-1);
+  padding-left: 1.1em;
+  font-family: var(--font-doc);
+  color: var(--ink-3);
+}

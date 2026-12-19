@@ -87,3 +87,13 @@ def test_progress_between_checks():
     p = progress(before, after)
     assert p["improved"] == [{"skill": "React", "from": "partial", "to": "met", "importance": "must"}]
     assert p["worse"][0]["skill"] == "Go" and p["still_missing"] == ["AWS"]
+
+
+def test_inflated_claims_are_dropped_unless_the_cv_uses_the_word():
+    clean, report = guard_cv(cv(summary="React developer. Seasoned TypeScript expert."), CV_TEXT, REQS)
+    assert clean["summary"] == "React developer."
+    assert report["removed_sentences"][0]["skill"] in ("expert", "seasoned")
+    own_words = CV_TEXT + " Recognised as the team's accessibility expert."
+    clean, _ = guard_cv(cv(summary="Accessibility expert."), own_words, REQS)
+    assert clean["summary"] == "Accessibility expert."
+    assert verify_changes([{"section": "Summary", "before": "", "after": "World-class React engineer.", "reason": "x"}], CV_TEXT) == []

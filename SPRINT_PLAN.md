@@ -113,7 +113,7 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 **Goal:** an honest, explainable audit of a CV against a JD.
 
 - [x] Step 1: JD → structured requirements (`must_have`, `nice_to_have`, and for each: skill, level, years)
-- [ ] Step 2: CV → structured profile (deferred to Sprint 4: the optimizer needs it, the audit reads the CV text directly)
+- [ ] Step 2: CV → structured profile (not needed for Sprint 4: the optimizer and the honesty check read the CV text directly; revisit for the builder in Sprint 5)
 - [x] Step 3: match each requirement → `met` / `partial` / `missing`, **with the CV sentence that proves it**
 - [x] Verdict rules in **code**, not left to the AI's mood. Example: any must-have missing → "Not qualified yet".
 - [x] Validate the AI output against a schema, and show a real error when it fails. **No fake scores.**
@@ -136,17 +136,19 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 ### Sprint 4: Optimize, or learn
 **Goal:** both outcomes of the audit lead somewhere useful.
 
-- [ ] **Optimize:** generate a tailored CV from the profile, using only skills with evidence
-- [ ] Show a **before/after diff** of what changed and why
-- [ ] A check that flags any skill in the output that isn't in the original CV
-- [ ] **Learn:** for each missing must-have: what it is, why the job needs it, how to learn it (type of resource and rough time), and how to prove it on a CV
-- [ ] "Re-check": re-run the audit later with an updated CV and show the progress
+- [x] **Optimize:** generate a tailored CV from the profile, using only skills with evidence
+- [x] Show a **before/after diff** of what changed and why
+- [x] A check that flags any skill in the output that isn't in the original CV
+- [x] **Learn:** for each missing must-have: what it is, why the job needs it, how to learn it (type of resource and rough time), and how to prove it on a CV
+- [x] "Re-check": re-run the audit later with an updated CV and show the progress
 
 **Architect's corner**
 - How do we *guarantee* no made-up skills? (A prompt alone isn't a guarantee. What does the code check?)
 - Do learning resources come from the AI, a list we curate, or both? (AI links can be broken or made up.)
 
 **Done when:** an optimized CV never contains a skill the person lacks, and a "not qualified" result always comes with a concrete plan.
+
+**Shipped (Sprint 4).** The optimizer works from the checklist and the CV text (the separate structured profile was not needed). The guarantee is code, not the prompt: after the AI answers, `services/honesty.py` drops listed skills the CV never mentions, drops sentences that claim a missing skill or use inflating words ("expert", "seasoned") the CV doesn't use, and keeps a change only if its "before" is real CV text. The builder shows what changed and what the check removed. Learning plans come from the AI but with no links or course names (those are the parts AI invents); they say the type of resource, the hours and how to prove it. Re-check reruns the same job with the base CV and shows what moved; the old check is kept but hidden from the jobs list.
 
 ---
 

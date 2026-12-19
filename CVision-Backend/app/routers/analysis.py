@@ -367,6 +367,7 @@ async def get_analysis_result(
             "score_breakdown": analysis.get("score_breakdown"),
             "gaps": analysis.get("gaps", []),
             "progress": analysis.get("progress"),
+            "can_recheck": bool((analysis.get("job_description_text") or "").strip()),
             "previous_id": analysis.get("previous_id"),
             "superseded_by": analysis.get("superseded_by"),
             "learning_plan": analysis.get("learning_plan"),
@@ -692,14 +693,19 @@ async def learning_plan(analysis_id: str, current_user: dict = Depends(get_curre
     return {"plan": plan, "cached": False}
 
 
+class RecheckBody(BaseModel):
+    resume_id: Optional[str] = None
+
+
 @router.post("/{analysis_id}/recheck")
 async def recheck(
     analysis_id: str,
-    resume_id: Optional[str] = Form(None),
+    body: Optional[RecheckBody] = None,
     current_user: dict = Depends(get_current_user),
 ):
     """Check the same job again with an updated CV (the base CV by default) and show what moved."""
     prev = _own_analysis(analysis_id, current_user["id"])
+    resume_id = body.resume_id if body else None
     if not resume_id:
         base = next((r for r in _resumes(current_user["id"]) if r["is_base"]), None)
         resume_id = base["resume_id"] if base else prev["resume_id"]

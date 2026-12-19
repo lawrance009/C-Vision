@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
 import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
+import ChangesPanel from "../components/analysis/ChangesPanel";
 import { layoutFor } from "../lib/templates";
 import "./builder.css";
 
@@ -455,6 +456,7 @@ export default function CVBuilder() {
         </div>
 
         <aside className="preview" aria-label="Live preview">
+          <ChangesPanel cvId={cvId} />
           <PaperPreview className="pv-paper">
             <CVDocument cv={cv} layout={layout} />
           </PaperPreview>
