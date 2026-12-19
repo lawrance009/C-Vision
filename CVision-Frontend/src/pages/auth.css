@@ -227,16 +227,8 @@
   .auth {
     grid-template-columns: 1fr;
   }
-  /* On phones the photo becomes a slim banner above the form */
+  /* Phones and narrow tablets: form only, no photo */
   .auth-aside {
-    order: -1;
-    min-height: 168px;
-    padding: var(--s-5);
-  }
-  .auth-aside-quote {
-    font-size: var(--t-lg);
-  }
-  .auth-proof {
     display: none;
   }
 }

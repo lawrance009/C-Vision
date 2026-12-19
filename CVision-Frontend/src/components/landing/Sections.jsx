@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import Logo from "../brand/Logo";
 import HeroLab from "./HeroLab";
+import HeroScan from "./HeroScan";
 import TemplateShelf from "../cv/TemplateShelf";
 import { LAYOUTS } from "../../lib/templates";
 
@@ -39,6 +40,7 @@ export function Hero() {
               </Link>
             </div>
           </div>
+          <HeroScan />
         </div>
         <div className="hero-lab" id="try">
           <p className="hero-lab-note">Try it here. Pick a job, or paste your own.</p>
@@ -49,18 +51,79 @@ export function Hero() {
   );
 }
 
+function StepJob() {
+  return (
+    <div className="sv sv-job">
+      <p className="sv-kicker">Job description</p>
+      <p className="sv-title">Frontend Engineer</p>
+      <p className="sv-line">
+        <span className="sv-u">3+ years building with React</span> and
+      </p>
+      <p className="sv-line">
+        <span className="sv-u">TypeScript</span>. Experience designing
+      </p>
+      <p className="sv-line">
+        <span className="sv-u">REST APIs</span> and running
+      </p>
+      <p className="sv-line">
+        <span className="sv-u sv-u-red">Kubernetes</span> in production.
+      </p>
+    </div>
+  );
+}
+
+function StepFile() {
+  return (
+    <div className="sv sv-file">
+      <div className="sv-drop">
+        <span className="sv-doc" />
+        <span className="sv-fname">
+          <strong>Jordan_Ellis_CV.pdf</strong>
+          <span>PDF, 182 KB</span>
+        </span>
+        <span className="sv-ok" />
+      </div>
+      <div className="sv-progress">
+        <span />
+      </div>
+      <p className="sv-meta">Read 2 pages, 31 lines of experience</p>
+    </div>
+  );
+}
+
+function StepVerdict() {
+  return (
+    <div className="sv sv-verdict">
+      <div className="sv-bar">
+        {["met", "met", "met", "met", "missing"].map((x, i) => (
+          <span key={i} data-state={x} />
+        ))}
+      </div>
+      <p className="sv-vtitle">You can optimize</p>
+      <p className="sv-meta">4 of 5 requirements have evidence. Kubernetes is the gap.</p>
+      <p className="sv-actions">
+        <span>Optimize CV</span>
+        <span>See the gap</span>
+      </p>
+    </div>
+  );
+}
+
 const STEPS = [
   {
     title: "Paste the job description",
-    body: "Copy it straight from the listing. CVision pulls out each requirement the employer is asking for.",
+    body: "Copy it straight from the listing. CVision pulls out each thing the employer is asking for.",
+    visual: <StepJob />,
   },
   {
     title: "Add your CV",
     body: "Upload the PDF or Word file you already have. There's nothing to fill in by hand.",
+    visual: <StepFile />,
   },
   {
     title: "Read the verdict",
-    body: "Each requirement is marked as met, partly met or missing, next to the line in your CV that proves it.",
+    body: "Every requirement is matched to the line in your CV that proves it, and you get a clear next step.",
+    visual: <StepVerdict />,
   },
 ];
 
@@ -69,14 +132,20 @@ export function HowItWorks() {
     <section id="how" className="section">
       <div className="container">
         <h2 className="section-title">How it works</h2>
+        <p className="section-lead">About a minute, start to finish.</p>
         <ol className="steps">
           {STEPS.map((s, i) => (
             <li key={s.title} className="step">
-              <span className="step-num" aria-hidden="true">
-                {i + 1}
-              </span>
-              <h3 className="step-title">{s.title}</h3>
-              <p className="step-body">{s.body}</p>
+              {s.visual}
+              <div className="step-text">
+                <span className="step-num" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <div>
+                  <h3 className="step-title">{s.title}</h3>
+                  <p className="step-body">{s.body}</p>
+                </div>
+              </div>
             </li>
           ))}
         </ol>
@@ -143,13 +212,36 @@ export function Outcomes() {
 
 export function Promise() {
   return (
-    <section className="section promise">
+    <section className="promise">
       <div className="container promise-inner">
-        <p className="promise-line">CVision never adds a skill you don't have.</p>
-        <p className="promise-body">
-          Optimizing means rewording, reordering and bringing forward what's already true. If it
-          isn't in your CV, it won't be in your new one. Recruiters notice, and so do interviewers.
-        </p>
+        <div className="promise-copy">
+          <h2 className="promise-line">CVision never adds a skill you don't have.</h2>
+          <p className="promise-body">
+            Optimizing means rewording, reordering and bringing forward what's already true. If it
+            isn't in your CV, it won't be in your new one. Recruiters notice, and so do interviewers.
+          </p>
+        </div>
+
+        <figure className="diff" aria-label="Example of an optimized line">
+          <div className="diff-row">
+            <p className="diff-k">Your CV says</p>
+            <p className="diff-old">Worked on the booking app. Used React. Around 40k users.</p>
+          </div>
+          <div className="diff-row">
+            <p className="diff-k">CVision writes</p>
+            <p className="diff-new">
+              Built the <mark>React</mark> booking app used daily by <mark>40,000 people</mark>.
+            </p>
+            <p className="diff-src">Every word traced to the line above.</p>
+          </div>
+          <div className="diff-row diff-row-no">
+            <p className="diff-k">The job asks for, but you don't have</p>
+            <p className="diff-gap">
+              <s>Kubernetes</s>
+              <span>Not added. Listed as a skill to learn.</span>
+            </p>
+          </div>
+        </figure>
       </div>
     </section>
   );
@@ -230,7 +322,13 @@ export function Faq() {
   return (
     <section id="faq" className="section section-paper">
       <div className="container faq-grid">
-        <h2 className="section-title">Questions</h2>
+        <div className="faq-head">
+          <h2 className="section-title">Questions</h2>
+          <p className="section-lead">The short answers. Still unsure? Try the demo at the top, no account needed.</p>
+          <a href="#try" className="btn btn-secondary">
+            Try the demo
+          </a>
+        </div>
         <ul className="faq">
           {FAQS.map((f) => (
             <FaqItem key={f.q} {...f} />
@@ -244,29 +342,63 @@ export function Faq() {
 export function FinalCta() {
   const links = useStartLinks();
   return (
-    <section className="section final-cta">
-      <div className="container final-inner">
-        <h2 className="final-title">Check your CV against a job you actually want.</h2>
-        <Link to={links.check} className="btn btn-primary btn-lg">
-          Check my CV
-        </Link>
+    <section className="final">
+      <div className="container">
+        <div className="final-panel">
+          <div className="final-copy">
+            <h2 className="final-title">Check your CV against a job you actually want.</h2>
+            <p className="final-sub">Paste the listing, add your CV, and know where you stand in about a minute.</p>
+          </div>
+          <Link to={links.check} className="final-box">
+            <span className="final-fake">Paste a job description...</span>
+            <span className="btn btn-primary">Check my CV</span>
+          </Link>
+          <div className="final-sheets" aria-hidden="true">
+            <span />
+            <span />
+          </div>
+        </div>
       </div>
     </section>
   );
 }
 
 export function Footer() {
+  const links = useStartLinks();
   return (
     <footer className="footer">
-      <div className="container footer-inner">
-        <Logo size={24} />
-        <nav aria-label="Footer" className="footer-links">
-          <a href="#how">How it works</a>
-          <a href="#outcomes">Results</a>
-          <a href="#templates">Templates</a>
-          <a href="#faq">Questions</a>
-        </nav>
-        <p className="footer-fine">© {new Date().getFullYear()} CVision</p>
+      <div className="container">
+        <div className="footer-top">
+          <div className="footer-brand">
+            <Logo size={28} />
+            <p>Know if you fit the job before you apply. Honest CV checks and clean templates.</p>
+          </div>
+          <nav aria-label="Footer" className="footer-cols">
+            <div>
+              <h3>Product</h3>
+              <Link to={links.check}>Check a CV</Link>
+              <Link to={links.build}>Build a CV</Link>
+              <a href="#templates">Templates</a>
+            </div>
+            <div>
+              <h3>Learn</h3>
+              <a href="#how">How it works</a>
+              <a href="#outcomes">Results</a>
+              <a href="#faq">Questions</a>
+            </div>
+            <div>
+              <h3>Account</h3>
+              <Link to="/login">Log in</Link>
+              <Link to="/signup">Create account</Link>
+            </div>
+          </nav>
+        </div>
+        <div className="footer-bottom">
+          <p>© {new Date().getFullYear()} CVision</p>
+          <a href="#top" onClick={(e) => (e.preventDefault(), window.scrollTo({ top: 0, behavior: "smooth" }))}>
+            Back to top
+          </a>
+        </div>
       </div>
     </footer>
   );
