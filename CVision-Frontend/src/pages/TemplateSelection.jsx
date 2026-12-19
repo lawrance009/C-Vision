@@ -1,115 +1,78 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import { useAuth } from "../context/AuthContext";
-import "./TemplateSelection.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+import AppShell from "../components/app/AppShell";
+import TemplateThumb from "../components/TemplateThumb";
+import { thumbKind } from "../lib/templates";
+import { api } from "../lib/api";
 
 export default function TemplateSelection() {
-  const [templates, setTemplates] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const { token } = useAuth();
   const navigate = useNavigate();
+  const [templates, setTemplates] = useState(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    fetchTemplates();
-  }, []);
+    let cancelled = false;
+    api("/api/templates/")
+      .then((list) => !cancelled && setTemplates(list))
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.message);
+        setTemplates([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
 
-  const fetchTemplates = async () => {
-    try {
-      const response = await fetch(`${API_URL}/api/templates/`);
-      if (!response.ok) throw new Error("Failed to fetch templates");
-      
-      const data = await response.json();
-      setTemplates(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+  const load = () => {
+    setError("");
+    setTemplates(null);
+    setAttempt((a) => a + 1);
   };
-
-  const handleSelectTemplate = (templateId) => {
-    navigate(`/build/${templateId}`);
-  };
-
-  if (loading) {
-    return (
-      <div className="template-selection-page">
-        <div className="loading-container">
-          <div className="loading-spinner"></div>
-          <p>Loading templates...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="template-selection-page">
-        <div className="error-container">
-          <p>Error: {error}</p>
-          <button onClick={fetchTemplates}>Retry</button>
-        </div>
-      </div>
-    );
-  }
 
   return (
-    <div className="template-selection-page">
-      <div className="template-selection-container">
-        <motion.div
-          className="template-selection-header"
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <h1>Choose Your CV Template</h1>
-          <p>Select a professional template to start building your CV</p>
-        </motion.div>
-
-        <div className="templates-grid">
-          {templates.map((template, index) => (
-            <motion.div
-              key={template.template_id}
-              className="template-card"
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-              whileHover={{ scale: 1.05 }}
-              onClick={() => handleSelectTemplate(template.template_id)}
-            >
-              <div className="template-preview">
-                {template.preview_image ? (
-                  <img src={template.preview_image} alt={template.name} />
-                ) : (
-                  <div className="template-placeholder">
-                    <span>{template.name.charAt(0)}</span>
-                  </div>
-                )}
-                {template.is_premium && (
-                  <div className="premium-badge">Premium</div>
-                )}
-              </div>
-              <div className="template-info">
-                <h3>{template.name}</h3>
-                <p>{template.description}</p>
-                <div className="template-category">
-                  <span>{template.category}</span>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-
-        {templates.length === 0 && (
-          <div className="no-templates">
-            <p>No templates available. Please contact support.</p>
-          </div>
-        )}
+    <AppShell title="Build a CV">
+      <div className="page-intro">
+        <h2 className="page-title">Choose a template</h2>
+        <p className="page-lead">You can switch templates later without losing anything you've written.</p>
       </div>
-    </div>
+
+      {error && (
+        <div className="notice notice-error" role="alert" style={{ alignItems: "center" }}>
+          <span style={{ flex: 1 }}>{error}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={load}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      {templates === null ? (
+        <ul className="tpl-grid" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <li key={i}>
+              <div className="skeleton" style={{ aspectRatio: "1 / 1.3", height: "auto", borderRadius: 3 }} />
+            </li>
+          ))}
+        </ul>
+      ) : templates.length === 0 && !error ? (
+        <div className="panel empty">
+          <h3>No templates available</h3>
+          <p>Templates haven't been added to this server yet. Run seed_templates.py in the backend folder.</p>
+        </div>
+      ) : (
+        <ul className="tpl-grid">
+          {templates.map((t) => (
+            <li key={t.template_id}>
+              <button type="button" className="tpl" onClick={() => navigate(`/build/${t.template_id}`)}>
+                <TemplateThumb kind={thumbKind(t.category || t.name)} />
+                <span className="tpl-name">{t.name}</span>
+                <span className="tpl-desc">{t.description}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </AppShell>
   );
 }
-

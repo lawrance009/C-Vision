@@ -1,22 +1,32 @@
-import Navbar from "../components/Navbar"
-import Hero from "../components/Hero"
-import Features from "../components/Features";
-import Statistics from "../components/Statistics";
-import Testimonials from "../components/Testimonials";
-import About from "../components/About";
-import Contact from "../components/Contact";
-import Footer from "../components/Footer";
+import Navbar from "../components/landing/Navbar";
+import {
+  Hero,
+  HowItWorks,
+  Outcomes,
+  Promise,
+  Templates,
+  Faq,
+  FinalCta,
+  Footer,
+} from "../components/landing/Sections";
+import "../components/landing/landing.css";
 
 export default function Landing() {
   return (
     <>
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
       <Navbar />
-      <Hero />
-      <Features />
-      <Statistics />
-      <Testimonials />
-      <About />
-      <Contact />
+      <main id="main">
+        <Hero />
+        <HowItWorks />
+        <Outcomes />
+        <Promise />
+        <Templates />
+        <Faq />
+        <FinalCta />
+      </main>
       <Footer />
     </>
   );

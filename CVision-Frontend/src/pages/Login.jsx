@@ -1,73 +1,91 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { useNavigate, Link } from "react-router-dom";
-import "./Auth.css";
+import AuthLayout, { GoogleButton, PasswordField } from "./AuthLayout";
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const next = location.state?.from || "/dashboard";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(null); // "password" | "google" | null
+
+  const finish = (result) => {
+    if (result.success) navigate(next, { replace: true });
+    else setError(result.error);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await login(email, password);
-    navigate("/dashboard");
+    setError("");
+    setBusy("password");
+    finish(await login(email, password));
+    setBusy(null);
+  };
+
+  const handleGoogle = async () => {
+    setError("");
+    setBusy("google");
+    finish(await loginWithGoogle());
+    setBusy(null);
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-container">
-        {/* LEFT – FORM */}
-        <motion.div
-          className="auth-form-container"
-          initial={{ opacity: 0, x: -40 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <div className="auth-form-wrapper">
-            <div className="auth-brand">CVision</div>
+    <AuthLayout
+      title="Log in to CVision"
+      subtitle="Pick up where you left off."
+      footer={
+        <>
+          New to CVision? <Link to="/signup">Create an account</Link>
+        </>
+      }
+    >
+      <GoogleButton label="Continue with Google" onClick={handleGoogle} disabled={!!busy} />
 
-            <h2 className="auth-title">Welcome back</h2>
-            <p className="auth-subtitle">
-              Sign in to continue building your professional identity
-            </p>
-
-            <form onSubmit={handleSubmit} className="auth-form">
-              <input
-                type="email"
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-
-              <input className="up"
-                type="password"
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-
-              <button type="submit" className="auth-submit-btn">
-                Sign In
-              </button>
-            </form>
-
-            <div className="auth-switch">
-              <span>Don’t have an account? </span>
-              <Link to="/signup" className="auth-link">
-                Create one
-              </Link>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* RIGHT – IMAGE */}
-        <div className="auth-visual"></div>
+      <div className="auth-divider">
+        <span>or with email</span>
       </div>
-    </div>
+
+      <form onSubmit={handleSubmit} className="auth-form" noValidate={false}>
+        <div className="field">
+          <label className="field-label" htmlFor="login-email">
+            Email
+          </label>
+          <input
+            id="login-email"
+            className="input"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={!!error || undefined}
+            required
+          />
+        </div>
+
+        <PasswordField
+          id="login-password"
+          label="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          invalid={!!error}
+        />
+
+        {error && (
+          <p className="notice notice-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={!!busy}>
+          {busy === "password" ? <span className="spinner" aria-label="Logging in" /> : "Log in"}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

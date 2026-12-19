@@ -30,3 +30,6 @@ CVision-Backend/uploads/*
 .DS_Store
 Thumbs.db
 ~$*
+
+# Dev server run from repo root
+/uploads/

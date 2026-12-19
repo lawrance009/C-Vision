@@ -3,7 +3,7 @@ Data Models for CVision
 Defines the structure of data stored in MongoDB.
 """
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import Optional, List, Dict
 from datetime import datetime
 from enum import Enum
@@ -22,14 +22,19 @@ class AnalysisStatus(str, Enum):
 class UserSignup(BaseModel):
     """Model for user signup request"""
     email: EmailStr
-    password: str
-    full_name: str
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(min_length=1, max_length=100)
 
 
 class UserLogin(BaseModel):
     """Model for user login request"""
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128)
+
+
+class GoogleAuthRequest(BaseModel):
+    """Google OAuth access token from the browser"""
+    access_token: str = Field(min_length=1, max_length=4096)
 
 
 class UserResponse(BaseModel):

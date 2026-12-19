@@ -1,664 +1,467 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import AppShell from "../components/app/AppShell";
+import Modal from "../components/ui/Modal";
+import TemplateThumb from "../components/TemplateThumb";
+import { thumbKind } from "../lib/templates";
 import { useAuth } from "../context/AuthContext";
-import "./AnalyzeCV.css";
+import { useToast } from "../components/ui/Toast";
+import { api } from "../lib/api";
+import { verdictFor } from "../lib/verdict";
+import "./analyze.css";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_JOB_CHARS = 15000;
+const STAGES = ["Uploading your CV", "Reading your CV", "Comparing it with the job description"];
+
+function FileDrop({ file, onFile, error }) {
+  const inputRef = useRef(null);
+  const [over, setOver] = useState(false);
+
+  const pick = (f) => {
+    if (!f) return;
+    const ext = f.name.split(".").pop().toLowerCase();
+    if (!["pdf", "docx"].includes(ext)) return onFile(null, "Upload a PDF or Word (.docx) file.");
+    if (f.size > MAX_BYTES) return onFile(null, "That file is over 5 MB. Export a smaller PDF and try again.");
+    onFile(f, "");
+  };
+
+  return (
+    <div
+      className="drop"
+      data-over={over}
+      data-has={!!file}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        pick(e.dataTransfer.files?.[0]);
+      }}
+    >
+      <input
+        ref={inputRef}
+        id="cv-file"
+        type="file"
+        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        className="sr-only"
+        onChange={(e) => pick(e.target.files?.[0])}
+      />
+      {file ? (
+        <div className="drop-file">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5Z" />
+            <path d="M14 3.5V8h4" />
+          </svg>
+          <div className="drop-file-text">
+            <p className="drop-file-name">{file.name}</p>
+            <p className="drop-file-meta">{(file.size / 1024).toFixed(0)} KB</p>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => inputRef.current?.click()}>
+            Replace
+          </button>
+        </div>
+      ) : (
+        <label htmlFor="cv-file" className="drop-empty">
+          <span className="drop-title">Drop your CV here, or choose a file</span>
+          <span className="drop-hint">PDF or Word (.docx), up to 5 MB</span>
+        </label>
+      )}
+      {error && <p className="field-error drop-error">{error}</p>}
+    </div>
+  );
+}
+
+function Progress({ stage }) {
+  return (
+    <div className="panel progress" role="status" aria-live="polite">
+      <ol className="progress-list">
+        {STAGES.map((s, i) => (
+          <li key={s} data-state={i < stage ? "done" : i === stage ? "active" : "todo"}>
+            <span className="progress-dot" aria-hidden="true">
+              {i < stage ? (
+                <svg viewBox="0 0 16 16" width="12" height="12">
+                  <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : i === stage ? (
+                <span className="spinner" />
+              ) : null}
+            </span>
+            {s}
+          </li>
+        ))}
+      </ol>
+      <p className="progress-note">This usually takes 15 to 30 seconds.</p>
+    </div>
+  );
+}
+
+function List({ title, items, tone, empty }) {
+  return (
+    <section className="r-block">
+      <h3 className="r-title">{title}</h3>
+      {items?.length ? (
+        <ul className={`r-list r-list-${tone}`}>
+          {items.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="r-empty">{empty}</p>
+      )}
+    </section>
+  );
+}
+
+const DETAIL_LABELS = {
+  summary: "Summary",
+  skill_analysis: "Skills",
+  experience_analysis: "Experience",
+  education_analysis: "Education",
+  keyword_coverage: "Keywords",
+  improvement_areas: "Where to improve",
+};
+
+function Results({ result, onOptimize, onReset }) {
+  const v = verdictFor(result.fit_score);
+  const score = Math.round(result.fit_score);
+  const [showDetail, setShowDetail] = useState(false);
+  const details = Object.entries(result.detailed_analysis || {}).filter(([, val]) => typeof val === "string" && val.trim());
+
+  return (
+    <div className="results">
+      <header className="verdict-head" data-tone={v.tone}>
+        <div>
+          <p className="verdict-for">
+            {result.job_title ? `${result.job_title}${result.company ? ` at ${result.company}` : ""}` : "Your check"}
+          </p>
+          <h2 className="verdict-h">{v.title}</h2>
+          <p className="verdict-advice">{v.advice}</p>
+        </div>
+        <div className="score" aria-label={`Fit score ${score} out of 100`}>
+          <span className="score-num">{score}</span>
+          <span className="score-of">/ 100</span>
+          <span className="score-track" aria-hidden="true">
+            <span className="score-fill" style={{ width: `${score}%` }} />
+          </span>
+        </div>
+      </header>
+
+      <div className="verdict-actions">
+        {v.key !== "apply" && (
+          <button type="button" className="btn btn-primary" onClick={onOptimize}>
+            Create an optimized CV
+          </button>
+        )}
+        {v.key === "apply" && (
+          <button type="button" className="btn btn-secondary" onClick={onOptimize}>
+            Create a tailored copy
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost" onClick={onReset}>
+          Check another job
+        </button>
+      </div>
+
+      <div className="r-grid">
+        <List title="What matches" items={result.strengths} tone="met" empty="No clear matches were found." />
+        <List title="What's weak or missing" items={result.weaknesses} tone="missing" empty="Nothing major is missing." />
+      </div>
+
+      {result.missing_keywords?.length > 0 && (
+        <section className="r-block">
+          <h3 className="r-title">Keywords from the job that aren't in your CV</h3>
+          <ul className="chips">
+            {result.missing_keywords.map((k) => (
+              <li key={k} className="mark mark-missing">
+                {k}
+              </li>
+            ))}
+          </ul>
+          <p className="r-note">Only add these if they're true for you. CVision won't add them for you.</p>
+        </section>
+      )}
+
+      <List title="What to do next" items={result.recommendations} tone="next" empty="No recommendations." />
+
+      {details.length > 0 && (
+        <section className="r-block">
+          <button
+            type="button"
+            className="disclosure"
+            aria-expanded={showDetail}
+            onClick={() => setShowDetail((s) => !s)}
+          >
+            {showDetail ? "Hide the full analysis" : "Read the full analysis"}
+          </button>
+          <div className="collapse" data-open={showDetail}>
+            <div>
+              <dl className="detail">
+                {details.map(([k, val]) => (
+                  <div key={k}>
+                    <dt>{DETAIL_LABELS[k] || k.replace(/_/g, " ")}</dt>
+                    <dd>{val}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
 
 export default function AnalyzeCV() {
   const { token } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
-  const [step, setStep] = useState(1); // 1: Upload, 2: Job Description, 3: Analyzing, 4: Results
-  const [resumeFile, setResumeFile] = useState(null);
-  const [resumeId, setResumeId] = useState(null);
-  const [uploading, setUploading] = useState(false);
-  const [jobDescription, setJobDescription] = useState({
-    title: "",
-    description: "",
-    company: "",
-    requirements: ""
-  });
-  const [analyzing, setAnalyzing] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const analysisId = params.get("analysis");
+
+  const [job, setJob] = useState({ title: "", company: "", description: "" });
+  const [file, setFile] = useState(null);
+  const [fileError, setFileError] = useState("");
   const [error, setError] = useState("");
+  const [stage, setStage] = useState(-1); // -1 idle, 0..2 running
+  const [result, setResult] = useState(null);
+  const [loadingResult, setLoadingResult] = useState(!!analysisId);
 
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const ext = file.name.split(".").pop().toLowerCase();
-      if (!["pdf", "docx", "doc"].includes(ext)) {
-        setError("Please upload a PDF or DOCX file");
-        return;
-      }
-      setResumeFile(file);
-      setError("");
-    }
-  };
+  const [pickTemplate, setPickTemplate] = useState(false);
+  const [templates, setTemplates] = useState([]);
+  const [templateId, setTemplateId] = useState(null);
+  const [creating, setCreating] = useState(false);
 
-  const handleUpload = async () => {
-    if (!resumeFile) {
-      setError("Please select a file");
+  // Reopen a saved check from the URL
+  useEffect(() => {
+    if (!analysisId) {
+      setResult(null);
       return;
     }
+    if (result?.analysis_id === analysisId) return;
+    setLoadingResult(true);
+    api(`/api/analysis/results/${analysisId}`, { token })
+      .then(setResult)
+      .catch((err) => {
+        toast.error(err.message);
+        setParams({}, { replace: true });
+      })
+      .finally(() => setLoadingResult(false));
+  }, [analysisId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    setUploading(true);
+  const ready = job.description.trim().length > 0 && file && stage === -1;
+
+  const run = async (e) => {
+    e.preventDefault();
+    if (!ready) return;
     setError("");
-
     try {
-      const formData = new FormData();
-      formData.append("file", resumeFile);
+      setStage(0);
+      const form = new FormData();
+      form.append("file", file);
+      const uploaded = await api("/api/analysis/upload", { method: "POST", form, token, timeout: 60000 });
 
-      const response = await fetch(`${API_URL}/api/analysis/upload`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
+      setStage(1);
+      const fd = new FormData();
+      fd.append("resume_id", uploaded.resume_id);
+      fd.append("job_description_text", job.description);
+      if (job.title.trim()) fd.append("job_title", job.title.trim());
+      if (job.company.trim()) fd.append("company", job.company.trim());
+      // The read step is quick; move the label on so people see progress during the AI step.
+      const t = setTimeout(() => setStage(2), 1200);
+      const data = await api("/api/analysis/analyze", { method: "POST", form: fd, token, timeout: 120000 });
+      clearTimeout(t);
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || "Upload failed");
-      }
-
-      const data = await response.json();
-      setResumeId(data.resume_id);
-      setStep(2);
+      const full = { ...data, job_title: job.title.trim() || null, company: job.company.trim() || null };
+      setResult(full);
+      setParams({ analysis: data.analysis_id }, { replace: false });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      setError(err.message || "Failed to upload resume");
+      setError(err.message);
     } finally {
-      setUploading(false);
+      setStage(-1);
     }
   };
 
-  const handleAnalyze = async () => {
-    if (!jobDescription.description.trim()) {
-      setError("Please enter a job description");
-      return;
-    }
+  const reset = () => {
+    setResult(null);
+    setFile(null);
+    setJob({ title: "", company: "", description: "" });
+    setParams({});
+  };
 
-    setAnalyzing(true);
-    setError("");
-    setStep(3);
-
+  const openOptimize = useCallback(async () => {
+    setPickTemplate(true);
+    if (templates.length) return;
     try {
-      const formData = new FormData();
-      formData.append("resume_id", resumeId);
-      formData.append("job_description_text", jobDescription.description);
-
-      if (jobDescription.title) {
-        formData.append("job_title", jobDescription.title);
-      }
-      if (jobDescription.company) {
-        formData.append("company", jobDescription.company);
-      }
-
-      const response = await fetch(`${API_URL}/api/analysis/analyze`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || "Analysis failed");
-      }
-
-      const data = await response.json();
-      setAnalysisResult({ ...data, analysis_id: data.analysis_id });
-      setStep(4);
+      const list = await api("/api/templates/");
+      setTemplates(list);
+      setTemplateId(list[0]?.template_id || null);
     } catch (err) {
-      setError(err.message || "Failed to analyze resume");
-      setStep(2);
-    } finally {
-      setAnalyzing(false);
+      toast.error(err.message);
+    }
+  }, [templates.length, toast]);
+
+  const createOptimized = async () => {
+    if (!templateId) return;
+    setCreating(true);
+    try {
+      const fd = new FormData();
+      fd.append("analysis_id", result.analysis_id);
+      fd.append("template_id", templateId);
+      const data = await api("/api/analysis/create-optimized-cv", { method: "POST", form: fd, token, timeout: 120000 });
+      toast.success("Optimized CV created. Review it before you send it.");
+      navigate(`/build/${templateId}?cvId=${data.cv_id}`);
+    } catch (err) {
+      toast.error(err.message);
+      setCreating(false);
     }
   };
 
-  const handleReset = () => {
-    setStep(1);
-    setResumeFile(null);
-    setResumeId(null);
-    setJobDescription({ title: "", description: "", company: "", requirements: "" });
-    setAnalysisResult(null);
-    setError("");
-  };
+  const showForm = !analysisId && !result;
 
   return (
-    <div className="analyze-cv-page">
-      <div className="analyze-cv-container">
-        {/* Progress Steps */}
-        <div className="progress-steps">
-          {[1, 2, 3, 4].map((stepNum) => (
-            <div
-              key={stepNum}
-              className={`step-indicator ${step >= stepNum ? "active" : ""} ${
-                step > stepNum ? "completed" : ""
-              }`}
-            >
-              <div className="step-number">{step > stepNum ? "✓" : stepNum}</div>
-              <div className="step-label">
-                {stepNum === 1 && "Upload"}
-                {stepNum === 2 && "Job Description"}
-                {stepNum === 3 && "Analyzing"}
-                {stepNum === 4 && "Results"}
-              </div>
-            </div>
-          ))}
+    <AppShell title="Check a CV">
+      {loadingResult ? (
+        <div className="route-loading">
+          <span className="spinner" />
         </div>
+      ) : result ? (
+        <Results result={result} onOptimize={openOptimize} onReset={reset} />
+      ) : showForm && stage >= 0 ? (
+        <Progress stage={stage} />
+      ) : (
+        <form onSubmit={run} className="check" noValidate>
+          <div className="page-intro">
+            <h2 className="page-title">Check your CV against a job</h2>
+            <p className="page-lead">
+              Start with the job description, then add your CV. You'll see what matches, what's missing, and what to
+              do next.
+            </p>
+          </div>
 
-        <AnimatePresence mode="wait">
-          {/* Step 1: Upload Resume */}
-          {step === 1 && (
-            <motion.div
-              key="upload"
-              className="analyze-step"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-            >
-              <h1 className="step-title">Upload Your Resume</h1>
-              <p className="step-subtitle">
-                Upload your CV in PDF or DOCX format to get started
-              </p>
-
-              <div className="upload-area">
-                <input
-                  type="file"
-                  id="resume-upload"
-                  accept=".pdf,.docx,.doc"
-                  onChange={handleFileChange}
-                  className="file-input"
-                />
-                <label htmlFor="resume-upload" className="upload-label">
-                  {resumeFile ? (
-                    <div className="file-selected">
-                      <span className="file-icon">📄</span>
-                      <span className="file-name">{resumeFile.name}</span>
-                      <button
-                        className="remove-file"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setResumeFile(null);
-                        }}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="upload-placeholder">
-                      <div className="upload-icon">📤</div>
-                      <p className="upload-text">
-                        Click to upload or drag and drop
-                      </p>
-                      <p className="upload-hint">PDF or DOCX (Max 10MB)</p>
-                    </div>
-                  )}
-                </label>
-              </div>
-
-              {error && <div className="error-message">{error}</div>}
-
-              <motion.button
-                className="btn-primary-large"
-                onClick={handleUpload}
-                disabled={!resumeFile || uploading}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                {uploading ? "Uploading..." : "Continue"}
-              </motion.button>
-            </motion.div>
-          )}
-
-          {/* Step 2: Job Description */}
-          {step === 2 && (
-            <motion.div
-              key="job-description"
-              className="analyze-step"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-            >
-              <h1 className="step-title">Enter Job Description</h1>
-              <p className="step-subtitle">
-                Paste the job description to analyze how well your resume matches
-              </p>
-
-              <div className="job-description-form">
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Job Title (Optional)</label>
-                    <input
-                      type="text"
-                      value={jobDescription.title}
-                      onChange={(e) =>
-                        setJobDescription({ ...jobDescription, title: e.target.value })
-                      }
-                      placeholder="e.g., Software Engineer"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Company (Optional)</label>
-                    <input
-                      type="text"
-                      value={jobDescription.company}
-                      onChange={(e) =>
-                        setJobDescription({ ...jobDescription, company: e.target.value })
-                      }
-                      placeholder="e.g., Tech Company Inc."
-                    />
-                  </div>
+          <div className="check-grid">
+            <section className="check-col" aria-labelledby="job-h">
+              <h3 className="check-h" id="job-h">
+                <span className="check-n">1</span> The job
+              </h3>
+              <div className="check-row">
+                <div className="field">
+                  <label className="field-label" htmlFor="job-title">
+                    Job title <span className="opt">optional</span>
+                  </label>
+                  <input
+                    id="job-title"
+                    className="input"
+                    value={job.title}
+                    onChange={(e) => setJob({ ...job, title: e.target.value })}
+                    maxLength={200}
+                  />
                 </div>
-
-                <div className="form-group">
-                  <label>Job Description *</label>
-                  <textarea
-                    value={jobDescription.description}
-                    onChange={(e) =>
-                      setJobDescription({ ...jobDescription, description: e.target.value })
-                    }
-                    placeholder="Paste the full job description here..."
-                    rows={12}
-                    required
+                <div className="field">
+                  <label className="field-label" htmlFor="job-company">
+                    Company <span className="opt">optional</span>
+                  </label>
+                  <input
+                    id="job-company"
+                    className="input"
+                    value={job.company}
+                    onChange={(e) => setJob({ ...job, company: e.target.value })}
+                    maxLength={200}
                   />
                 </div>
               </div>
-
-              {error && <div className="error-message">{error}</div>}
-
-              <div className="step-actions">
-                <button className="btn-secondary" onClick={() => setStep(1)}>
-                  Back
-                </button>
-                <motion.button
-                  className="btn-primary-large"
-                  onClick={handleAnalyze}
-                  disabled={analyzing}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  Analyze Resume
-                </motion.button>
-              </div>
-            </motion.div>
-          )}
-
-          {/* Step 3: Analyzing */}
-          {step === 3 && (
-            <motion.div
-              key="analyzing"
-              className="analyze-step analyzing-step"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-            >
-              <div className="analyzing-content">
-                <div className="analyzing-spinner"></div>
-                <h2 className="analyzing-title">Analyzing Your Resume...</h2>
-                <p className="analyzing-subtitle">
-                  Our AI is comparing your resume with the job description
+              <div className="field">
+                <label className="field-label" htmlFor="job-desc">
+                  Job description
+                </label>
+                <textarea
+                  id="job-desc"
+                  className="textarea job-textarea"
+                  value={job.description}
+                  onChange={(e) => setJob({ ...job, description: e.target.value.slice(0, MAX_JOB_CHARS) })}
+                  placeholder="Paste the full listing: responsibilities, requirements, and nice-to-haves."
+                  aria-describedby="job-count"
+                  required
+                />
+                <p className="field-hint" id="job-count">
+                  {job.description.length.toLocaleString()} / {MAX_JOB_CHARS.toLocaleString()} characters
                 </p>
-                <div className="analyzing-steps">
-                  <div className="analyzing-step-item">✓ Extracting resume content</div>
-                  <div className="analyzing-step-item">✓ Processing job requirements</div>
-                  <div className="analyzing-step-item active">Analyzing match...</div>
-                </div>
               </div>
-            </motion.div>
+            </section>
+
+            <section className="check-col" aria-labelledby="cv-h">
+              <h3 className="check-h" id="cv-h">
+                <span className="check-n">2</span> Your CV
+              </h3>
+              <FileDrop
+                file={file}
+                error={fileError}
+                onFile={(f, err) => {
+                  setFile(f);
+                  setFileError(err);
+                }}
+              />
+              <p className="check-privacy">Your CV is only visible to you.</p>
+            </section>
+          </div>
+
+          {error && (
+            <p className="notice notice-error check-error" role="alert">
+              {error}
+            </p>
           )}
 
-          {/* Step 4: Results */}
-          {step === 4 && analysisResult && (
-            <motion.div
-              key="results"
-              className="analyze-step results-step"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-            >
-              <ResultsView result={analysisResult} onReset={handleReset} token={token} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </div>
-  );
-}
+          <div className="check-submit">
+            <button type="submit" className="btn btn-primary btn-lg" disabled={!ready}>
+              Check my CV
+            </button>
+            {!ready && <p className="field-hint">Add the job description and your CV to continue.</p>}
+          </div>
+        </form>
+      )}
 
-// Results Component
-function ResultsView({ result, onReset, token }) {
-  const navigate = useNavigate();
-  const [creatingCV, setCreatingCV] = useState(false);
-  const [templates, setTemplates] = useState([]);
-  const [showTemplateModal, setShowTemplateModal] = useState(false);
-  const [selectedTemplate, setSelectedTemplate] = useState(null);
-
-  useEffect(() => {
-    // Fetch templates when component mounts
-    fetchTemplates();
-  }, []);
-
-  const fetchTemplates = async () => {
-    try {
-      const response = await fetch(`${API_URL}/api/templates/`);
-      if (response.ok) {
-        const data = await response.json();
-        setTemplates(data);
-        // Select first template by default
-        if (data.length > 0) {
-          setSelectedTemplate(data[0].template_id);
+      <Modal
+        open={pickTemplate}
+        onClose={() => !creating && setPickTemplate(false)}
+        title="Choose a template for your optimized CV"
+        actions={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setPickTemplate(false)} disabled={creating}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={createOptimized} disabled={creating || !templateId}>
+              {creating ? (
+                <>
+                  <span className="spinner" /> Writing your CV
+                </>
+              ) : (
+                "Create optimized CV"
+              )}
+            </button>
+          </>
         }
-      }
-    } catch (err) {
-      console.error("Error fetching templates:", err);
-    }
-  };
-
-  const handleCreateOptimizedCV = async () => {
-    if (!result.analysis_id) {
-      alert("Analysis ID not found. Please try analyzing again.");
-      return;
-    }
-
-    if (!selectedTemplate) {
-      alert("Please select a template");
-      return;
-    }
-
-    setCreatingCV(true);
-    try {
-      const formData = new FormData();
-      formData.append("analysis_id", result.analysis_id);
-      formData.append("template_id", selectedTemplate);
-
-      const response = await fetch(`${API_URL}/api/analysis/create-optimized-cv`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || "Failed to create optimized CV");
-      }
-
-      const data = await response.json();
-      
-      // Navigate to CV Builder with the created CV
-      navigate(`/build/${selectedTemplate}?cvId=${data.cv_id}&optimized=true`);
-    } catch (err) {
-      alert("Error creating optimized CV: " + err.message);
-    } finally {
-      setCreatingCV(false);
-      setShowTemplateModal(false);
-    }
-  };
-
-  const getScoreColor = (score) => {
-    if (score >= 80) return "#4cf2ff";
-    if (score >= 60) return "#82a0ff";
-    return "#ff6b6b";
-  };
-
-  const getScoreLabel = (score) => {
-    if (score >= 80) return "Excellent Match";
-    if (score >= 60) return "Good Match";
-    if (score >= 40) return "Fair Match";
-    return "Needs Improvement";
-  };
-
-  return (
-    <div className="results-container">
-      <div className="results-header">
-        <h1 className="results-title">Analysis Complete!</h1>
-        <div className="header-actions">
-          <motion.button
-            className="btn-primary-large"
-            onClick={() => setShowTemplateModal(true)}
-            disabled={creatingCV}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-          >
-            {creatingCV ? "Creating..." : "✨ Create Optimized CV"}
-          </motion.button>
-          <button className="btn-secondary" onClick={onReset}>
-            Analyze Another
-          </button>
-        </div>
-      </div>
-
-      {/* Fit Score */}
-      <div className="fit-score-card">
-        <div className="score-circle" style={{ borderColor: getScoreColor(result.fit_score) }}>
-          <div className="score-value" style={{ color: getScoreColor(result.fit_score) }}>
-            {Math.round(result.fit_score)}%
-          </div>
-          <div className="score-label">{getScoreLabel(result.fit_score)}</div>
-        </div>
-      </div>
-
-      {/* Strengths */}
-      <div className="results-section">
-        <h2 className="section-title">
-          <span className="section-icon">✅</span> Strengths
-        </h2>
-        <div className="results-list">
-          {result.strengths?.map((strength, index) => (
-            <motion.div
-              key={index}
-              className="result-item positive"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: index * 0.1 }}
+      >
+        <p>It uses only what's in your current CV, reworded and reordered for this job.</p>
+        <div className="tpl-pick" role="radiogroup" aria-label="Template">
+          {templates.map((t) => (
+            <button
+              type="button"
+              key={t.template_id}
+              role="radio"
+              aria-checked={templateId === t.template_id}
+              className="tpl-option"
+              onClick={() => setTemplateId(t.template_id)}
             >
-              {strength}
-            </motion.div>
+              <TemplateThumb kind={thumbKind(t.category || t.name)} />
+              <span>{t.name}</span>
+            </button>
           ))}
         </div>
-      </div>
-
-      {/* Weaknesses */}
-      <div className="results-section">
-        <h2 className="section-title">
-          <span className="section-icon">⚠️</span> Areas for Improvement
-        </h2>
-        <div className="results-list">
-          {result.weaknesses?.map((weakness, index) => (
-            <motion.div
-              key={index}
-              className="result-item negative"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: index * 0.1 }}
-            >
-              {weakness}
-            </motion.div>
-          ))}
-        </div>
-      </div>
-
-      {/* Missing Keywords */}
-      {result.missing_keywords && result.missing_keywords.length > 0 && (
-        <div className="results-section">
-          <h2 className="section-title">
-            <span className="section-icon">🔑</span> Missing Keywords
-          </h2>
-          <div className="keywords-list">
-            {result.missing_keywords.map((keyword, index) => (
-              <span key={index} className="keyword-tag">
-                {keyword}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Recommendations */}
-      <div className="results-section">
-        <h2 className="section-title">
-          <span className="section-icon">💡</span> Recommendations
-        </h2>
-        <div className="results-list">
-          {result.recommendations?.map((rec, index) => (
-            <motion.div
-              key={index}
-              className="result-item recommendation"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: index * 0.1 }}
-            >
-              {rec}
-            </motion.div>
-          ))}
-        </div>
-      </div>
-
-      {/* Detailed Analysis */}
-      {result.detailed_analysis && (
-        <div className="results-section">
-          <h2 className="section-title">
-            <span className="section-icon">📋</span> Explicit Analysis
-          </h2>
-          <div className="detailed-analysis">
-            {result.detailed_analysis.summary && (
-              <div className="analysis-block">
-                <h3 className="analysis-subtitle">Summary</h3>
-                <p className="analysis-text">{result.detailed_analysis.summary}</p>
-              </div>
-            )}
-            {result.detailed_analysis.skill_analysis && (
-              <div className="analysis-block">
-                <h3 className="analysis-subtitle">Skill Analysis</h3>
-                <p className="analysis-text">{result.detailed_analysis.skill_analysis}</p>
-              </div>
-            )}
-            {result.detailed_analysis.experience_analysis && (
-              <div className="analysis-block">
-                <h3 className="analysis-subtitle">Experience Analysis</h3>
-                <p className="analysis-text">{result.detailed_analysis.experience_analysis}</p>
-              </div>
-            )}
-            {result.detailed_analysis.education_analysis && (
-              <div className="analysis-block">
-                <h3 className="analysis-subtitle">Education Analysis</h3>
-                <p className="analysis-text">{result.detailed_analysis.education_analysis}</p>
-              </div>
-            )}
-            {result.detailed_analysis.keyword_coverage && (
-              <div className="analysis-block">
-                <h3 className="analysis-subtitle">Keyword Coverage</h3>
-                <p className="analysis-text">{result.detailed_analysis.keyword_coverage}</p>
-              </div>
-            )}
-            {result.detailed_analysis.improvement_areas && (
-              <div className="analysis-block">
-                <h3 className="analysis-subtitle">Improvement Areas</h3>
-                <p className="analysis-text">{result.detailed_analysis.improvement_areas}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Semantic Analysis */}
-      {result.semantic_analysis && (
-        <div className="results-section">
-          <h2 className="section-title">
-            <span className="section-icon">📊</span> Match Scores
-          </h2>
-          <div className="semantic-grid">
-            <div className="semantic-item">
-              <div className="semantic-label">Skill Match</div>
-              <div className="semantic-bar">
-                <div
-                  className="semantic-fill"
-                  style={{
-                    width: `${(result.semantic_analysis.skill_match || 0) * 100}%`,
-                  }}
-                ></div>
-              </div>
-              <div className="semantic-value">
-                {Math.round((result.semantic_analysis.skill_match || 0) * 100)}%
-              </div>
-            </div>
-            <div className="semantic-item">
-              <div className="semantic-label">Experience Match</div>
-              <div className="semantic-bar">
-                <div
-                  className="semantic-fill"
-                  style={{
-                    width: `${(result.semantic_analysis.experience_match || 0) * 100}%`,
-                  }}
-                ></div>
-              </div>
-              <div className="semantic-value">
-                {Math.round((result.semantic_analysis.experience_match || 0) * 100)}%
-              </div>
-            </div>
-            <div className="semantic-item">
-              <div className="semantic-label">Education Match</div>
-              <div className="semantic-bar">
-                <div
-                  className="semantic-fill"
-                  style={{
-                    width: `${(result.semantic_analysis.education_match || 0) * 100}%`,
-                  }}
-                ></div>
-              </div>
-              <div className="semantic-value">
-                {Math.round((result.semantic_analysis.education_match || 0) * 100)}%
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Template Selection Modal */}
-      {showTemplateModal && (
-        <div className="modal-overlay" onClick={() => setShowTemplateModal(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h2>Select a Template</h2>
-            <p>Choose a template for your optimized CV:</p>
-            <div className="template-selection">
-              {templates.map((template) => (
-                <div
-                  key={template.template_id}
-                  className={`template-option ${
-                    selectedTemplate === template.template_id ? "selected" : ""
-                  }`}
-                  onClick={() => setSelectedTemplate(template.template_id)}
-                >
-                  <h3>{template.name}</h3>
-                  <p>{template.description}</p>
-                </div>
-              ))}
-            </div>
-            <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => setShowTemplateModal(false)}
-              >
-                Cancel
-              </button>
-              <motion.button
-                className="btn-primary"
-                onClick={handleCreateOptimizedCV}
-                disabled={creatingCV || !selectedTemplate}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                {creatingCV ? "Creating..." : "Create CV"}
-              </motion.button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+      </Modal>
+    </AppShell>
   );
 }
-

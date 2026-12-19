@@ -1,0 +1,248 @@
+.builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: clamp(var(--s-5), 3vw, var(--s-8));
+  align-items: start;
+}
+
+.save-state {
+  align-self: center;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+  margin-right: var(--s-2);
+}
+
+@media (max-width: 560px) {
+  .save-state {
+    display: none;
+  }
+}
+
+/* Editor */
+.ed-top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+
+.ed-back {
+  margin-left: calc(-1 * var(--s-3));
+}
+
+.ed-preview-toggle {
+  display: none;
+}
+
+.ed-section {
+  padding: var(--s-6) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ed-section:first-of-type {
+  border-top: none;
+  padding-top: var(--s-2);
+}
+
+.ed-title {
+  font-size: var(--t-lg);
+  margin-bottom: var(--s-4);
+}
+
+.ed-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-4);
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.ed-item {
+  margin-bottom: var(--s-4);
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+
+.ed-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--s-3);
+}
+
+.ed-item-label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-add {
+  margin-top: var(--s-1);
+}
+
+@media (max-width: 560px) {
+  .ed-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Tag input */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  min-height: 44px;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-control);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.tags:focus-within {
+  border-color: var(--pencil);
+  box-shadow: 0 0 0 3px var(--pencil-wash);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--pencil-wash);
+  color: var(--pencil);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+
+.tag button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: inherit;
+}
+
+.tag button:hover {
+  background: color-mix(in srgb, var(--pencil) 15%, transparent);
+}
+
+.tags-input {
+  flex: 1;
+  min-width: 140px;
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  outline: none;
+}
+
+/* Preview */
+.preview {
+  position: sticky;
+  top: 88px;
+}
+
+.preview-note {
+  margin-top: var(--s-3);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.pv-sheet {
+  aspect-ratio: 1 / 1.414;
+  overflow: auto;
+  padding: 7% 8%;
+  background: #fff;
+  color: #10203f;
+  border-radius: var(--r-sheet);
+  box-shadow: var(--shadow-sheet);
+  font-family: var(--font-doc);
+  font-size: clamp(10px, 0.82vw, 13px);
+  line-height: 1.45;
+}
+
+[data-theme="dark"] .pv-sheet {
+  background: #eef2f9;
+}
+
+.pv-head {
+  padding-bottom: 0.9em;
+  margin-bottom: 0.4em;
+  border-bottom: 1px solid #d7deea;
+}
+
+.pv-name {
+  font-family: var(--font-doc);
+  font-size: 2em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pv-contact {
+  margin-top: 0.3em;
+  color: #4a5874;
+  white-space: pre-wrap;
+  word-spacing: 0.2em;
+}
+
+.pv-h {
+  margin: 1.2em 0 0.4em;
+  font-family: var(--font-ui);
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #2457f5;
+}
+
+.pv-item + .pv-item {
+  margin-top: 0.7em;
+}
+
+.pv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+}
+
+.pv-date,
+.pv-muted {
+  color: #7c879c;
+}
+
+.pv-date {
+  flex: none;
+}
+
+.pv-desc {
+  margin-top: 0.2em;
+  white-space: pre-line;
+}
+
+@media (max-width: 1000px) {
+  .builder {
+    grid-template-columns: 1fr;
+  }
+  .preview {
+    display: none;
+    position: static;
+  }
+  .ed-preview-toggle {
+    display: inline-flex;
+  }
+  .builder[data-preview="true"] .preview {
+    display: block;
+  }
+  .builder[data-preview="true"] .editor > :not(.ed-top) {
+    display: none;
+  }
+  .pv-sheet {
+    font-size: clamp(9px, 2.4vw, 13px);
+  }
+}

@@ -1,185 +1,80 @@
+/* eslint-disable react-refresh/only-export-components */
 /**
- * Authentication Context
- * Manages user authentication state across the app
+ * Authentication state for the whole app.
  */
-
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api } from "../lib/api";
+import { requestGoogleAccessToken } from "../lib/google";
 
 const AuthContext = createContext(null);
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const TOKEN_KEY = "token";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [token, setToken] = useState(localStorage.getItem("token"));
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
+  const [loading, setLoading] = useState(() => !!localStorage.getItem(TOKEN_KEY));
 
-  // Check if user is authenticated on mount
-  useEffect(() => {
-    if (token) {
-      verifyToken(token);
-    } else {
-      setLoading(false);
-    }
-  }, []);
-
-  const verifyToken = async (tokenToVerify) => {
-    try {
-      // Add timeout to token verification
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
-
-      const response = await fetch(`${API_URL}/api/auth/me`, {
-        headers: {
-          Authorization: `Bearer ${tokenToVerify}`,
-        },
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        const userData = await response.json();
-        setUser(userData);
-        setToken(tokenToVerify);
-      } else {
-        // Token invalid, clear it
-        localStorage.removeItem("token");
-        setToken(null);
-        setUser(null);
-      }
-    } catch (error) {
-      // Don't log timeout/network errors as they're expected if backend is down
-      if (error.name !== "AbortError" && !error.message.includes("Failed to fetch")) {
-        console.error("Token verification failed:", error);
-      }
-      localStorage.removeItem("token");
-      setToken(null);
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const login = async (email, password) => {
-    try {
-      // Add timeout to fetch request
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
-
-      const response = await fetch(`${API_URL}/api/auth/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        let errorMessage = "Login failed";
-        try {
-          const error = await response.json();
-          errorMessage = error.detail || error.message || errorMessage;
-        } catch (e) {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      const data = await response.json();
-      localStorage.setItem("token", data.access_token);
-      setToken(data.access_token);
-      setUser(data.user);
-      return { success: true };
-    } catch (error) {
-      // Handle timeout
-      if (error.name === "AbortError") {
-        return { 
-          success: false, 
-          error: "Request timed out. Please check if the backend server is running on http://localhost:8000" 
-        };
-      }
-      // Handle network errors (CORS, connection issues)
-      if (error.message.includes("CORS") || error.message.includes("Failed to fetch") || error.message.includes("NetworkError")) {
-        return { 
-          success: false, 
-          error: "Cannot connect to server. Please make sure the backend is running on http://localhost:8000" 
-        };
-      }
-      return { success: false, error: error.message };
-    }
-  };
-
-  const signup = async (email, password, fullName) => {
-    try {
-      // Add timeout to fetch request
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
-
-      const response = await fetch(`${API_URL}/api/auth/signup`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password, full_name: fullName }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        let errorMessage = "Signup failed";
-        try {
-          const error = await response.json();
-          errorMessage = error.detail || error.message || errorMessage;
-        } catch (e) {
-          // If response is not JSON, use status text
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      const data = await response.json();
-      localStorage.setItem("token", data.access_token);
-      setToken(data.access_token);
-      setUser(data.user);
-      return { success: true };
-    } catch (error) {
-      // Handle timeout
-      if (error.name === "AbortError") {
-        return { 
-          success: false, 
-          error: "Request timed out. Please check if the backend server is running on http://localhost:8000" 
-        };
-      }
-      // Handle network errors (CORS, connection issues)
-      if (error.message.includes("CORS") || error.message.includes("Failed to fetch") || error.message.includes("NetworkError")) {
-        return { 
-          success: false, 
-          error: "Cannot connect to server. Please make sure the backend is running on http://localhost:8000" 
-        };
-      }
-      return { success: false, error: error.message };
-    }
-  };
-
-  const logout = () => {
-    localStorage.removeItem("token");
+  const clearSession = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
+  }, []);
+
+  const startSession = useCallback((data) => {
+    localStorage.setItem(TOKEN_KEY, data.access_token);
+    setToken(data.access_token);
+    setUser(data.user);
+  }, []);
+
+  // On load, check the saved token. Only a real "not authorized" answer logs you out;
+  // if the server is briefly unreachable, keep the session and let pages retry.
+  useEffect(() => {
+    const saved = localStorage.getItem(TOKEN_KEY);
+    if (!saved) return;
+    let cancelled = false;
+    api("/api/auth/me", { token: saved, timeout: 8000 })
+      .then((me) => !cancelled && setUser(me))
+      .catch((err) => {
+        if (cancelled) return;
+        if (err.status === 401) clearSession();
+        else setUser({ id: null, email: "", full_name: "", offline: true });
+      })
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [clearSession]);
+
+  const wrap = async (fn) => {
+    try {
+      startSession(await fn());
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
+
+  const login = (email, password) =>
+    wrap(() => api("/api/auth/login", { method: "POST", body: { email, password } }));
+
+  const signup = (email, password, fullName) =>
+    wrap(() => api("/api/auth/signup", { method: "POST", body: { email, password, full_name: fullName } }));
+
+  const loginWithGoogle = () =>
+    wrap(async () => {
+      const accessToken = await requestGoogleAccessToken();
+      return api("/api/auth/google", { method: "POST", body: { access_token: accessToken } });
+    });
 
   const value = {
     user,
     token,
     login,
     signup,
-    logout,
+    loginWithGoogle,
+    logout: clearSession,
     loading,
-    isAuthenticated: !!user,
+    isAuthenticated: !!user && !!token,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -187,9 +82,6 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within AuthProvider");
-  }
+  if (!context) throw new Error("useAuth must be used within AuthProvider");
   return context;
 }
-

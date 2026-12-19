@@ -11,7 +11,14 @@ from typing import Dict, List
 load_dotenv()
 
 # Initialize OpenAI client
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY") or "missing")
+
+
+class AIServiceError(Exception):
+    """The AI step failed. The message is safe to show to users."""
+
+
+NOT_CONFIGURED = "AI analysis isn't configured on this server (missing OPENAI_API_KEY)."
 
 
 def analyze_resume_job_fit(resume_text: str, job_description: str) -> Dict:
@@ -27,31 +34,8 @@ def analyze_resume_job_fit(resume_text: str, job_description: str) -> Dict:
     """
     
     if not os.getenv("OPENAI_API_KEY"):
-        # Return mock data if OpenAI key is not set
-        return {
-            "fit_score": 75.0,
-            "strengths": [
-                "Strong technical background",
-                "Relevant work experience",
-                "Good educational qualifications"
-            ],
-            "weaknesses": [
-                "Missing some key skills mentioned in job description",
-                "Could highlight achievements more prominently"
-            ],
-            "missing_keywords": ["Python", "Machine Learning", "API Development"],
-            "recommendations": [
-                "Add more specific technical skills",
-                "Quantify your achievements with metrics",
-                "Tailor your summary to match job requirements"
-            ],
-            "semantic_analysis": {
-                "skill_match": 0.7,
-                "experience_match": 0.8,
-                "education_match": 0.9
-            }
-        }
-    
+        raise AIServiceError(NOT_CONFIGURED)
+
     try:
         # Create a comprehensive prompt for explicit and detailed analysis
         prompt = f"""You are an expert resume analyzer and career advisor. Provide a VERY EXPLICIT and DETAILED analysis of how well this resume matches the job description.
@@ -120,31 +104,9 @@ IMPORTANT: Be extremely explicit, specific, and detailed. Include concrete examp
         return analysis_data
         
     except Exception as e:
-        print(f"Error in AI analysis: {str(e)}")
-        # Return fallback analysis
-        return {
-            "fit_score": 70.0,
-            "strengths": [
-                "Resume structure is clear",
-                "Contains relevant experience"
-            ],
-            "weaknesses": [
-                "Could better match job requirements",
-                "Some skills may need highlighting"
-            ],
-            "missing_keywords": [],
-            "recommendations": [
-                "Review job description carefully",
-                "Tailor resume to match requirements",
-                "Highlight relevant achievements"
-            ],
-            "semantic_analysis": {
-                "skill_match": 0.65,
-                "experience_match": 0.70,
-                "education_match": 0.75
-            },
-            "error": str(e)
-        }
+        print(f"Error in AI analysis: {e!r}")
+        # Never return made-up results: tell the caller it failed.
+        raise AIServiceError("The AI analysis failed. Try again in a moment.") from e
 
 
 def extract_keywords(text: str) -> List[str]:
@@ -191,25 +153,8 @@ def create_optimized_cv_data(resume_text: str, job_description: str) -> Dict:
     """
     
     if not os.getenv("OPENAI_API_KEY"):
-        # Return mock structured data if OpenAI key is not set
-        return {
-            "personal_info": {
-                "full_name": "Extracted from resume",
-                "email": "",
-                "phone": "",
-                "address": "",
-                "linkedin": "",
-                "website": ""
-            },
-            "summary": "Professional summary optimized for this position",
-            "experience": [],
-            "education": [],
-            "skills": [],
-            "certifications": [],
-            "projects": [],
-            "languages": []
-        }
-    
+        raise AIServiceError(NOT_CONFIGURED)
+
     try:
         prompt = f"""You are an expert CV/resume parser and builder. Your task is to VERY CAREFULLY read and extract EVERY piece of information from the resume text below, then create a structured CV optimized for the job description.
 
@@ -336,24 +281,5 @@ Remember: Extract EVERYTHING. Be thorough. Don't miss any details."""
                 raise ValueError("Could not parse AI response as JSON")
         
     except Exception as e:
-        print(f"Error creating optimized CV data: {str(e)}")
-        # Return fallback structure
-        return {
-            "personal_info": {
-                "full_name": "",
-                "email": "",
-                "phone": "",
-                "address": "",
-                "linkedin": "",
-                "website": ""
-            },
-            "summary": "",
-            "experience": [],
-            "education": [],
-            "skills": [],
-            "certifications": [],
-            "projects": [],
-            "languages": [],
-            "error": str(e)
-        }
-
+        print(f"Error creating optimized CV data: {e!r}")
+        raise AIServiceError("Creating the optimized CV failed. Try again in a moment.") from e

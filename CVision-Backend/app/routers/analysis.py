@@ -10,12 +10,58 @@ from app.database import get_database
 from app.routers.auth import get_current_user
 from app.models import JobDescription, AnalysisResult, AnalysisStatus
 from app.services.resume_parser import parse_resume
-from app.services.ai_service import analyze_resume_job_fit, create_optimized_cv_data
+from app.services.ai_service import AIServiceError, analyze_resume_job_fit, create_optimized_cv_data
+from app.models import CVData
 from bson import ObjectId
 from datetime import datetime
 import os
 
 router = APIRouter()
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024   # 5 MB is plenty for a CV
+MAX_JOB_TEXT_CHARS = 15000           # keeps AI cost per request bounded
+
+
+def _clean_list(value) -> list:
+    """AI output sometimes has null or a string where a list belongs."""
+    if isinstance(value, list):
+        return [v for v in value if v not in (None, "")]
+    if isinstance(value, str) and value.strip():
+        return [value.strip()]
+    return []
+
+
+def _normalize_analysis(raw: dict) -> dict:
+    try:
+        score = float(raw.get("fit_score", 0))
+    except (TypeError, ValueError):
+        raise AIServiceError("The AI returned an unreadable result. Try again.")
+    return {
+        "fit_score": max(0.0, min(100.0, score)),
+        "strengths": _clean_list(raw.get("strengths")),
+        "weaknesses": _clean_list(raw.get("weaknesses")),
+        "missing_keywords": _clean_list(raw.get("missing_keywords")),
+        "recommendations": _clean_list(raw.get("recommendations")),
+        "detailed_analysis": raw.get("detailed_analysis") if isinstance(raw.get("detailed_analysis"), dict) else {},
+        "semantic_analysis": raw.get("semantic_analysis") if isinstance(raw.get("semantic_analysis"), dict) else {},
+    }
+
+
+def _normalize_cv_data(raw: dict) -> dict:
+    """Make AI-generated CV data fit the CVData model, so it can't break the CV list later."""
+    info = raw.get("personal_info") if isinstance(raw.get("personal_info"), dict) else {}
+    data = {
+        "personal_info": {k: str(info.get(k) or "") for k in ("full_name", "email", "phone", "address", "linkedin", "website")},
+        "summary": str(raw.get("summary") or ""),
+        "experience": [e for e in _clean_list(raw.get("experience")) if isinstance(e, dict)],
+        "education": [e for e in _clean_list(raw.get("education")) if isinstance(e, dict)],
+        "skills": [str(x) for x in _clean_list(raw.get("skills"))],
+        "certifications": [e for e in _clean_list(raw.get("certifications")) if isinstance(e, dict)],
+        "projects": [e for e in _clean_list(raw.get("projects")) if isinstance(e, dict)],
+        "languages": [e for e in _clean_list(raw.get("languages")) if isinstance(e, dict)],
+    }
+    return CVData(**data).model_dump()
+
 
 # Directory to store uploaded resumes
 UPLOAD_DIR = "uploads"
@@ -39,15 +85,20 @@ async def upload_resume(
     """
     # Validate file type
     file_ext = file.filename.split(".")[-1].lower() if "." in file.filename else ""
-    if file_ext not in ["pdf", "docx", "doc"]:
+    if file_ext not in ["pdf", "docx"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file type. Please upload PDF or DOCX file."
+            detail="Upload your CV as a PDF or Word (.docx) file. Older .doc files need to be saved as .docx first."
         )
     
     try:
         # Read file content
-        file_content = await file.read()
+        file_content = await file.read(MAX_UPLOAD_BYTES + 1)
+        if len(file_content) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="That file is over 5 MB. Export a smaller PDF and try again."
+            )
         
         # Parse resume text
         resume_text = parse_resume(file_content, file_ext)
@@ -55,7 +106,7 @@ async def upload_resume(
         if not resume_text or len(resume_text.strip()) < 50:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Could not extract text from resume. Please ensure the file is not corrupted."
+                detail="We couldn't read any text in that file. If it's a scanned image, export it as a text PDF and try again."
             )
         
         # Save resume to database
@@ -84,9 +135,10 @@ async def upload_resume(
     except HTTPException:
         raise
     except Exception as e:
+        print(f"Error processing resume: {e!r}")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error processing resume: {str(e)}"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="We couldn't read that file. Check it opens normally, then try again."
         )
 
 
@@ -196,23 +248,24 @@ async def analyze_resume(
     if company:
         job_description_text_final = f"{job_description_text_final}\n\nCompany: {company}"
     
-    if not job_description_text_final:
+    if not job_description_text_final.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Job description is required"
+            detail="Paste the job description to check your CV against."
+        )
+    if len(job_description_text_final) > MAX_JOB_TEXT_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="That job description is very long. Paste just the role and its requirements."
         )
     
     # Perform AI analysis
     try:
-        analysis_result = analyze_resume_job_fit(
-            resume["resume_text"],
-            job_description_text_final
+        analysis_result = _normalize_analysis(
+            analyze_resume_job_fit(resume["resume_text"], job_description_text_final)
         )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error during analysis: {str(e)}"
-        )
+    except AIServiceError as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
     
     # Save analysis to database
     analysis_doc = {
@@ -220,6 +273,9 @@ async def analyze_resume(
         "resume_id": resume_id,
         "job_description_id": job_description_id_final,
         "job_description_text": job_description_text_final,  # Store for later use
+        "job_title": (job_title or "").strip()[:200] or None,
+        "company": (company or "").strip()[:200] or None,
+        "resume_file_name": resume.get("file_name"),
         "fit_score": float(analysis_result.get("fit_score", 0)),
         "strengths": analysis_result.get("strengths", []),
         "weaknesses": analysis_result.get("weaknesses", []),
@@ -227,7 +283,7 @@ async def analyze_resume(
         "recommendations": analysis_result.get("recommendations", []),
         "detailed_analysis": analysis_result.get("detailed_analysis", {}),
         "semantic_analysis": analysis_result.get("semantic_analysis", {}),
-        "status": AnalysisStatus.COMPLETED,
+        "status": AnalysisStatus.COMPLETED.value,
         "created_at": datetime.utcnow()
     }
     
@@ -284,6 +340,9 @@ async def get_analysis_result(
             "detailed_analysis": analysis.get("detailed_analysis", {}),
             "semantic_analysis": analysis.get("semantic_analysis", {}),
             "status": analysis["status"],
+            "job_title": analysis.get("job_title"),
+            "company": analysis.get("company"),
+            "resume_file_name": analysis.get("resume_file_name"),
             "created_at": analysis["created_at"].isoformat()
         }
     except HTTPException:
@@ -291,7 +350,7 @@ async def get_analysis_result(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid analysis ID: {str(e)}"
+            detail="That check could not be found."
         )
 
 
@@ -323,6 +382,9 @@ async def get_analysis_history(
             "job_description_id": analysis.get("job_description_id"),
             "fit_score": analysis["fit_score"],
             "status": analysis["status"],
+            "job_title": analysis.get("job_title"),
+            "company": analysis.get("company"),
+            "resume_file_name": analysis.get("resume_file_name"),
             "created_at": analysis["created_at"].isoformat()
         })
     
@@ -425,21 +487,23 @@ async def create_optimized_cv(
     
     # Create optimized CV data using AI
     try:
-        optimized_cv_data = create_optimized_cv_data(
-            resume["resume_text"],
-            job_description_text
+        optimized_cv_data = _normalize_cv_data(
+            create_optimized_cv_data(resume["resume_text"], job_description_text)
         )
+    except AIServiceError as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
     except Exception as e:
+        print(f"Optimized CV data didn't validate: {e!r}")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error creating optimized CV: {str(e)}"
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The AI returned a CV we couldn't use. Try again."
         )
     
     # Create CV document
     cv_doc = {
         "user_id": current_user["id"],
         "template_id": template_id,
-        "cv_name": f"Optimized CV - {optimized_cv_data.get('personal_info', {}).get('full_name', 'My CV')}",
+        "cv_name": f"{optimized_cv_data['personal_info']['full_name'] or 'My CV'} for {analysis.get('job_title') or 'this job'}",
         "cv_data": optimized_cv_data,
         "created_at": datetime.utcnow(),
         "updated_at": datetime.utcnow(),

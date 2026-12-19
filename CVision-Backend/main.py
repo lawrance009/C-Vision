@@ -30,6 +30,18 @@ app.add_middleware(
     expose_headers=["*"],  # Expose all headers
 )
 
+from fastapi import Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    """Same 422 shape as FastAPI's default, minus the submitted values (they can include passwords)."""
+    errors = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
 # Import routers
 from app.routers import auth, templates, cv_builder, analysis
 

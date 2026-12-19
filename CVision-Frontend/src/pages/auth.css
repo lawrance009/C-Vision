@@ -1,0 +1,239 @@
+.auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.auth-main {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-5) clamp(var(--s-4), 5vw, var(--s-8));
+}
+
+.auth-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.auth-form-wrap {
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  padding-block: var(--s-7);
+}
+
+.auth-title {
+  font-size: var(--t-2xl);
+  letter-spacing: -0.025em;
+}
+
+.auth-sub {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+}
+
+.btn-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: var(--s-6);
+  padding: 0 var(--s-4);
+  background: #ffffff;
+  color: #1f1f1f;
+  border: 1px solid #dadce0;
+  border-radius: var(--r-control);
+  font-family: "Roboto", var(--font-ui);
+  font-weight: 500;
+  font-size: 15px;
+  transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.btn-google:hover:not(:disabled) {
+  background: #f8faff;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.2);
+}
+
+.btn-google:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+[data-theme="dark"] .btn-google {
+  background: #131314;
+  color: #e3e3e3;
+  border-color: #8e918f;
+}
+
+[data-theme="dark"] .btn-google:hover:not(:disabled) {
+  background: #1d1e20;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: var(--s-5) 0;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.auth-form .btn {
+  margin-top: var(--s-2);
+}
+
+.password-wrap {
+  position: relative;
+}
+
+.password-wrap .input {
+  padding-right: 64px;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.password-toggle:hover {
+  background: var(--desk-2);
+  color: var(--ink);
+}
+
+.auth-switch {
+  margin-top: var(--s-6);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.auth-switch a,
+.auth-legal a {
+  color: var(--pencil);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+
+.auth-legal {
+  font-size: var(--t-sm);
+}
+
+/* Right side: a quiet example of what CVision does */
+.auth-aside {
+  display: grid;
+  place-items: center;
+  padding: var(--s-7);
+  background: var(--pencil);
+  overflow: hidden;
+}
+
+[data-theme="dark"] .auth-aside {
+  background: #13204a;
+}
+
+.auth-aside-inner {
+  width: min(420px, 100%);
+}
+
+.auth-sheet {
+  position: relative;
+  padding: var(--s-6) var(--s-6) var(--s-7);
+  background: #fff;
+  color: #10203f;
+  border-radius: var(--r-sheet);
+  box-shadow: 0 30px 60px -20px rgba(4, 12, 40, 0.5);
+  font-family: var(--font-doc);
+  transform: rotate(-2deg);
+}
+
+.as-name {
+  font-family: var(--font-ui);
+  font-size: var(--t-sm);
+  color: #7c879c;
+  margin-bottom: var(--s-3);
+}
+
+.as-line {
+  font-size: 1.05rem;
+  line-height: 1.5;
+  max-width: 24ch;
+  margin-top: var(--s-3);
+}
+
+.as-line mark {
+  color: inherit;
+  background: #d9e3ff;
+  box-shadow: inset 0 -1.5px 0 #2457f5;
+  padding: 0 2px;
+}
+
+.as-muted {
+  color: #7c879c;
+}
+
+.as-note {
+  position: absolute;
+  right: var(--s-5);
+  font-family: var(--font-ui);
+  font-style: italic;
+  font-size: var(--t-xs);
+  color: #2457f5;
+}
+
+.as-note-1 {
+  top: 62px;
+}
+
+.as-note-2 {
+  top: 128px;
+}
+
+.auth-aside-quote {
+  margin-top: var(--s-7);
+  font-size: var(--t-xl);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: #fff;
+  max-width: 22ch;
+}
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: 1fr;
+  }
+  .auth-aside {
+    display: none;
+  }
+}
+
+/* Shared: full-page loading state for protected routes */
+.route-loading {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+  color: var(--ink-3);
+}

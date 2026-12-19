@@ -1,336 +1,206 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import AppShell from "../components/app/AppShell";
+import Modal from "../components/ui/Modal";
 import { useAuth } from "../context/AuthContext";
-import { useNavigate, useLocation } from "react-router-dom";
-import { motion } from "framer-motion";
-import "./Dashboard.css";
+import { useToast } from "../components/ui/Toast";
+import { api } from "../lib/api";
+import { verdictFor } from "../lib/verdict";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+function formatDate(iso) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function RowSkeleton() {
+  return (
+    <li className="row" aria-hidden="true">
+      <div className="row-main">
+        <span className="skeleton" style={{ width: "40%" }} />
+        <span className="skeleton" style={{ width: "22%", marginTop: 8, height: 10 }} />
+      </div>
+    </li>
+  );
+}
 
 export default function Dashboard() {
-  const { user, logout, token } = useAuth();
+  const { user, token, logout } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [cvs, setCvs] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeSection, setActiveSection] = useState("overview");
-  const [stats, setStats] = useState({
-    totalCVs: 0,
-    recentActivity: 0,
-  });
+  const [cvs, setCvs] = useState(null);
+  const [checks, setChecks] = useState(null);
+  const [toDelete, setToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const load = useCallback(async () => {
+    const onErr = (err) => {
+      if (err.status === 401) {
+        logout();
+        navigate("/login", { replace: true });
+      } else toast.error(err.message);
+      return [];
+    };
+    const [c, h] = await Promise.all([
+      api("/api/cv/", { token }).catch(onErr),
+      api("/api/analysis/history", { token }).catch(onErr),
+    ]);
+    setCvs(c);
+    setChecks(h);
+  }, [token, toast, logout, navigate]);
 
   useEffect(() => {
-    if (token) {
-      fetchUserCVs();
-    } else {
-      setLoading(false);
-    }
-  }, [token]);
+    load();
+  }, [load]);
 
-  const fetchUserCVs = async () => {
+  const confirmDelete = async () => {
+    setDeleting(true);
     try {
-      const response = await fetch(`${API_URL}/api/cv/`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setCvs(data);
-        setStats({
-          totalCVs: data.length,
-          recentActivity: data.filter(
-            (cv) =>
-              new Date(cv.updated_at) >
-              new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-          ).length,
-        });
-      }
-    } catch (error) {
-      console.error("Error fetching CVs:", error);
+      await api(`/api/cv/${toDelete.cv_id}`, { method: "DELETE", token });
+      setCvs((list) => list.filter((c) => c.cv_id !== toDelete.cv_id));
+      toast.success(`Deleted "${toDelete.cv_name}"`);
+      setToDelete(null);
+    } catch (err) {
+      toast.error(err.message);
     } finally {
-      setLoading(false);
+      setDeleting(false);
     }
   };
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return "Good Morning";
-    if (hour < 18) return "Good Afternoon";
-    return "Good Evening";
-  };
-
-  const menuItems = [
-    { id: "overview", label: "Overview", icon: "📊", path: "/dashboard" },
-    { id: "analyze", label: "Analyze CV", icon: "🔍", path: "/analyze" },
-    { id: "templates", label: "Templates", icon: "✨", path: "/templates" },
-    { id: "my-cvs", label: "My CVs", icon: "📄", path: "/dashboard" },
-    { id: "settings", label: "Settings", icon: "⚙️", path: "/dashboard" },
-  ];
-
-  const handleMenuClick = (item) => {
-    setActiveSection(item.id);
-    if (item.path !== "/dashboard") {
-      navigate(item.path);
-    }
-  };
+  const firstName = (user?.full_name || "").split(" ")[0];
 
   return (
-    <div className="dashboard-page">
-      {/* SIDEBAR */}
-      <motion.aside
-        className={`dashboard-sidebar ${sidebarOpen ? "open" : "closed"}`}
-        initial={{ x: -280 }}
-        animate={{ x: sidebarOpen ? 0 : -280 }}
-        transition={{ type: "spring", damping: 25, stiffness: 200 }}
-      >
-        <div className="sidebar-header">
-          <div className="sidebar-logo">
-            <span className="logo-icon">📄</span>
-            <span className="logo-text">CVision</span>
-          </div>
-          <button
-            className="sidebar-toggle"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-          >
-            {sidebarOpen ? "←" : "→"}
-          </button>
-        </div>
-
-        <nav className="sidebar-nav">
-          {menuItems.map((item) => (
-            <motion.button
-              key={item.id}
-              className={`nav-item ${activeSection === item.id ? "active" : ""}`}
-              onClick={() => handleMenuClick(item)}
-              whileHover={{ x: 4 }}
-              whileTap={{ scale: 0.98 }}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              {sidebarOpen && <span className="nav-label">{item.label}</span>}
-            </motion.button>
-          ))}
-        </nav>
-
-        <div className="sidebar-footer">
-          <div className="user-profile">
-            <div className="profile-avatar">
-              {user?.full_name?.charAt(0).toUpperCase() || "U"}
-            </div>
-            {sidebarOpen && (
-              <div className="profile-info">
-                <div className="profile-name">
-                  {user?.full_name?.split(" ")[0] || "User"}
-                </div>
-                <div className="profile-email">{user?.email}</div>
-              </div>
-            )}
-          </div>
-          <button
-            className="logout-button"
-            onClick={() => {
-              logout();
-              navigate("/");
-            }}
-          >
-            {sidebarOpen ? "Logout" : "🚪"}
-          </button>
-        </div>
-      </motion.aside>
-
-      {/* MAIN CONTENT */}
-      <div className="dashboard-main">
-        <div className="dashboard-container">
-        {/* Welcome Section */}
-        <motion.div
-          className="dashboard-welcome"
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <div className="welcome-content">
-            <h1 className="welcome-title">
-              {getGreeting()}, {user?.full_name?.split(" ")[0] || "User"}! 👋
-            </h1>
-            <p className="welcome-subtitle">
-              Ready to create or analyze your next CV? Let's get started.
-            </p>
-          </div>
-          <div className="user-avatar">
-            <div className="avatar-circle">
-              {user?.full_name?.charAt(0).toUpperCase() || "U"}
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Stats Cards */}
-        <div className="dashboard-stats">
-          <motion.div
-            className="stat-card"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-          >
-            <div className="stat-icon">📄</div>
-            <div className="stat-content">
-              <h3 className="stat-value">{stats.totalCVs}</h3>
-              <p className="stat-label">Total CVs</p>
-            </div>
-          </motion.div>
-
-          <motion.div
-            className="stat-card"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-          >
-            <div className="stat-icon">⚡</div>
-            <div className="stat-content">
-              <h3 className="stat-value">{stats.recentActivity}</h3>
-              <p className="stat-label">This Week</p>
-            </div>
-          </motion.div>
-
-          <motion.div
-            className="stat-card"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-          >
-            <div className="stat-icon">🎯</div>
-            <div className="stat-content">
-              <h3 className="stat-value">5</h3>
-              <p className="stat-label">Templates</p>
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="dashboard-actions">
-          <motion.h2
-            className="section-title"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
-          >
-            Quick Actions
-          </motion.h2>
-
-          <div className="action-cards">
-            <motion.div
-              className="action-card primary"
-              initial={{ opacity: 0, x: -30 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.5 }}
-              whileHover={{ scale: 1.02, y: -5 }}
-              onClick={() => navigate("/analyze")}
-            >
-              <div className="action-icon">🔍</div>
-              <h3 className="action-title">Analyze My CV</h3>
-              <p className="action-description">
-                Upload your resume and get AI-powered analysis with fit scores
-                and recommendations
-              </p>
-              <div className="action-arrow">→</div>
-            </motion.div>
-
-            <motion.div
-              className="action-card secondary"
-              initial={{ opacity: 0, x: 30 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.6 }}
-              whileHover={{ scale: 1.02, y: -5 }}
-              onClick={() => navigate("/templates")}
-            >
-              <div className="action-icon">✨</div>
-              <h3 className="action-title">Build a CV</h3>
-              <p className="action-description">
-                Create a professional CV from scratch using our beautiful
-                templates
-              </p>
-              <div className="action-arrow">→</div>
-            </motion.div>
-          </div>
-        </div>
-
-        {/* Recent CVs */}
-        {cvs.length > 0 && (
-          <div className="dashboard-recent">
-            <motion.div
-              className="recent-header"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.7 }}
-            >
-              <h2 className="section-title">Your Recent CVs</h2>
-              <button
-                className="view-all-btn"
-                onClick={() => navigate("/templates")}
-              >
-                View All
-              </button>
-            </motion.div>
-
-            <div className="recent-cvs-grid">
-              {cvs.slice(0, 3).map((cv, index) => (
-                <motion.div
-                  key={cv.cv_id}
-                  className="recent-cv-card"
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.8 + index * 0.1 }}
-                  whileHover={{ scale: 1.02, y: -5 }}
-                  onClick={() => navigate(`/build/${cv.template_id}?cvId=${cv.cv_id}`)}
-                >
-                  <div className="cv-card-header">
-                    <div className="cv-card-icon">📋</div>
-                    <span className="cv-card-date">
-                      {new Date(cv.updated_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <h3 className="cv-card-title">{cv.cv_name}</h3>
-                  <p className="cv-card-preview">
-                    {cv.cv_data.personal_info?.full_name || "Untitled CV"}
-                  </p>
-                  <div className="cv-card-footer">
-                    <span className="cv-card-template">
-                      Template #{cv.template_id.slice(-4)}
-                    </span>
-                    <button className="cv-card-edit">Edit →</button>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Empty State for CVs */}
-        {!loading && cvs.length === 0 && (
-          <motion.div
-            className="dashboard-empty"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.7 }}
-          >
-            <div className="empty-icon">📝</div>
-            <h3 className="empty-title">No CVs Yet</h3>
-            <p className="empty-description">
-              Start building your first professional CV to get started!
-            </p>
-            <motion.button
-              className="empty-action-btn"
-              onClick={() => navigate("/templates")}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-            >
-              Create Your First CV
-            </motion.button>
-          </motion.div>
-        )}
-
-        </div>
+    <AppShell title="Overview">
+      <div className="page-intro">
+        <h2 className="page-title">{firstName ? `Hi ${firstName}.` : "Welcome back."}</h2>
+        <p className="page-lead">Check your CV against a job you want, or build a new one from a template.</p>
       </div>
-    </div>
+
+      <div className="start-grid">
+        <Link to="/analyze" className="start start-primary">
+          <h3 className="start-title">Check my CV against a job</h3>
+          <p className="start-body">
+            Paste a job description and upload your CV. See what matches, what's missing, and what to do next.
+          </p>
+          <span className="start-go">Start a check</span>
+        </Link>
+        <Link to="/templates" className="start">
+          <h3 className="start-title">Build a CV</h3>
+          <p className="start-body">Pick a template, fill in your details and download a PDF.</p>
+          <span className="start-go">Choose a template</span>
+        </Link>
+      </div>
+
+      <section className="block" aria-labelledby="checks-title">
+        <div className="block-head">
+          <h3 className="block-title" id="checks-title">
+            Recent checks
+          </h3>
+        </div>
+        <div className="panel">
+          {checks === null ? (
+            <ul className="rows">
+              <RowSkeleton />
+              <RowSkeleton />
+            </ul>
+          ) : checks.length === 0 ? (
+            <div className="empty">
+              <h3>No checks yet</h3>
+              <p>Your first check takes about a minute: a job description, your CV, and you'll see where you stand.</p>
+              <Link to="/analyze" className="btn btn-secondary">
+                Check my CV
+              </Link>
+            </div>
+          ) : (
+            <ul className="rows">
+              {checks.slice(0, 6).map((c) => {
+                const v = verdictFor(c.fit_score);
+                return (
+                  <li key={c.analysis_id} className="row">
+                    <Link to={`/analyze?analysis=${c.analysis_id}`} className="row-main">
+                      <p className="row-title">
+                        {c.job_title ? `${c.job_title}${c.company ? ` at ${c.company}` : ""}` : "Job check"}
+                      </p>
+                      <p className="row-meta">
+                        {formatDate(c.created_at)}
+                        {c.resume_file_name ? `, ${c.resume_file_name}` : ""}
+                      </p>
+                    </Link>
+                    <span className={`mark mark-${v.tone} row-score`}>
+                      {Math.round(c.fit_score)} {v.short}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <section className="block" aria-labelledby="cvs-title">
+        <div className="block-head">
+          <h3 className="block-title" id="cvs-title">
+            Your CVs
+          </h3>
+          {cvs?.length > 0 && (
+            <Link to="/templates" className="btn btn-ghost btn-sm">
+              New CV
+            </Link>
+          )}
+        </div>
+        <div className="panel">
+          {cvs === null ? (
+            <ul className="rows">
+              <RowSkeleton />
+              <RowSkeleton />
+            </ul>
+          ) : cvs.length === 0 ? (
+            <div className="empty">
+              <h3>No saved CVs</h3>
+              <p>CVs you build, and optimized versions from your checks, are saved here.</p>
+              <Link to="/templates" className="btn btn-secondary">
+                Build a CV
+              </Link>
+            </div>
+          ) : (
+            <ul className="rows">
+              {cvs.map((cv) => (
+                <li key={cv.cv_id} className="row">
+                  <Link to={`/build/${cv.template_id}?cvId=${cv.cv_id}`} className="row-main">
+                    <p className="row-title">{cv.cv_name}</p>
+                    <p className="row-meta">Edited {formatDate(cv.updated_at)}</p>
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setToDelete(cv)}
+                    aria-label={`Delete ${cv.cv_name}`}
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <Modal
+        open={!!toDelete}
+        onClose={() => !deleting && setToDelete(null)}
+        title="Delete this CV?"
+        actions={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setToDelete(null)} disabled={deleting}>
+              Keep it
+            </button>
+            <button type="button" className="btn btn-danger" onClick={confirmDelete} disabled={deleting}>
+              {deleting ? <span className="spinner" aria-label="Deleting" /> : "Delete CV"}
+            </button>
+          </>
+        }
+      >
+        <p>"{toDelete?.cv_name}" will be permanently deleted. This can't be undone.</p>
+      </Modal>
+    </AppShell>
   );
 }

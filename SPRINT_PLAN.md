@@ -75,12 +75,12 @@ The suggested sprint length is **1 week**. Change it to fit your schedule.
 
 What's there now and has to go: the dark navy + cyan glassmorphism, blur everywhere, emoji icons, every block fading up in the same stagger, the centered generic hero, and vague copy ("ResuMind AI", "stand out to recruiters").
 
-- [ ] Pick a brand direction: type pairing, a restrained palette, spacing scale, radius, and one accent
-- [ ] Write it as design tokens (CSS variables) in one place
-- [ ] **New hero:** headline and CTA on the left. On the right, a **stack of real-looking CV templates** layered on each other, with an **animated cursor** that moves across them: it highlights a skill, flips to the next template, and drops a match score. It should feel like watching the product work.
-- [ ] Rebuild the sections below the hero around the real flow (JD → audit → optimize or learn), with real copy instead of filler
-- [ ] Compress the images (two are about 10 MB each)
-- [ ] Respect `prefers-reduced-motion`, keep it responsive, and get the contrast right
+- [x] Pick a brand direction: type pairing, a restrained palette, spacing scale, radius, and one accent
+- [x] Write it as design tokens (CSS variables) in one place
+- [x] **New hero:** headline and CTA on the left. On the right, a **stack of real-looking CV templates** layered on each other, with an **animated cursor** that moves across them: it highlights a skill, flips to the next template, and drops a match score. It should feel like watching the product work.
+- [x] Rebuild the sections below the hero around the real flow (JD → audit → optimize or learn), with real copy instead of filler
+- [x] Compress the images (two are about 10 MB each). Removed: the page no longer needs photos.
+- [x] Respect `prefers-reduced-motion`, keep it responsive, and get the contrast right
 
 **Architect's corner**
 - Light, dark, or both? (A CV is a paper object. A light, paper-like look could set you apart.)
@@ -89,15 +89,17 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 
 **Done when:** someone sees the hero for 5 seconds and can say what CVision does.
 
+> Status: built on branch `sprint-1-2-redesign`, waiting on founder review. See [docs/reports/sprint-1-2-review.md](docs/reports/sprint-1-2-review.md).
+
 ---
 
 ### Sprint 2: App screens on the new design
 **Goal:** the app inside matches the landing page.
 
-- [ ] Shared components: Button, Input, Card, Badge, Modal, empty/loading/error states
-- [ ] Redesign Login/Signup, Dashboard, Templates, Analyze and CV Builder
-- [ ] Dashboard: remove the emojis and fake "stats", and show what matters (recent analyses, saved CVs, next step)
-- [ ] Replace `alert()` pop-ups with proper in-page messages
+- [x] Shared components: Button, Input, Card, Badge, Modal, empty/loading/error states
+- [x] Redesign Login/Signup, Dashboard, Templates, Analyze and CV Builder
+- [x] Dashboard: remove the emojis and fake "stats", and show what matters (recent analyses, saved CVs, next step)
+- [x] Replace `alert()` pop-ups with proper in-page messages
 
 **Architect's corner**
 - Keep plain CSS files, or switch to Tailwind / CSS modules? (Consistency against learning curve.)
@@ -197,6 +199,10 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 | 1 | 0 | Monorepo or two repos | Monorepo | One dev; features touch both sides ([0001](docs/decisions/0001-monorepo.md)) |
 | 2 | 0 | Public name | CVision (private repo until ready) | Strong meaning for the founder ([0002](docs/decisions/0002-name-and-visibility.md)) |
 | 3 | 0 | Missing SECRET_KEY | Fail fast at startup | Safe and obvious beats silent and dangerous ([0003](docs/decisions/0003-required-secret-key.md)) |
-| 4 | 1 | Light / dark theme | | |
+| 4 | 1 | Light / dark theme | Both, follows the system setting, toggle in nav | CV sheets stay paper-colored in both |
+| 5 | 1 | Design concept | "Editor's blue pencil" (proposed) | Comes from document review, not AI clichés ([0004](docs/decisions/0004-design-concept-blue-pencil.md)) |
+| 6 | 1 | Google sign-in | Own button + token verified by backend | Fits the design, no new packages ([0005](docs/decisions/0005-google-sign-in.md)) |
+| 7 | 2 | AI failure behavior | Error, never fake results | Honesty is the product ([0006](docs/decisions/0006-no-fake-ai-results.md)) |
+| 8 | 2 | Where API code lives | One `src/lib/api.js` client | One place for errors, timeouts, auth |
 
 *(Fill in as we go. Every row gets a longer note in `docs/decisions/`.)*

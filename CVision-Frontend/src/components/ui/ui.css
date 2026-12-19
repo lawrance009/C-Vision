@@ -1,0 +1,105 @@
+/* ---------- Toasts ---------- */
+.toasts {
+  position: fixed;
+  right: var(--s-5);
+  bottom: var(--s-5);
+  z-index: 200;
+  display: grid;
+  gap: var(--s-2);
+  width: min(380px, calc(100vw - 2 * var(--s-4)));
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  .toasts {
+    right: var(--s-4);
+    bottom: var(--s-4);
+  }
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-control);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--t-sm);
+  pointer-events: auto;
+}
+
+.toast p {
+  flex: 1;
+  padding-top: 1px;
+}
+
+.toast-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--pencil);
+}
+
+.toast-error .toast-dot {
+  background: var(--redpen);
+}
+
+.toast-info .toast-dot {
+  background: var(--ink-3);
+}
+
+.toast-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--ink-3);
+}
+
+.toast-close:hover {
+  background: var(--desk-2);
+  color: var(--ink);
+}
+
+/* ---------- Modal ---------- */
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: var(--s-4);
+  background: rgba(10, 18, 34, 0.45);
+}
+
+.modal {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2 * var(--s-6));
+  overflow: auto;
+  padding: var(--s-6);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+}
+
+.modal-title {
+  font-size: var(--t-xl);
+}
+
+.modal-body {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+}

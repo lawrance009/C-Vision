@@ -1,193 +1,157 @@
 """
 Authentication Routes
-Handles user signup, login, and token verification.
+Email/password signup and login, Google sign-in, and the current-user dependency.
+
+Endpoints are plain `def` (not `async def`) on purpose: they call blocking libraries
+(pymongo, bcrypt, Google over HTTP), and FastAPI runs `def` endpoints in a thread pool,
+so one slow request doesn't freeze the whole server.
 """
 
-from fastapi import APIRouter, HTTPException, Depends, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from app.models import UserSignup, UserLogin, TokenResponse, UserResponse
-from app.database import get_database
-from app.auth import verify_password, get_password_hash, create_access_token, decode_access_token
+import re
 from datetime import datetime
+
 from bson import ObjectId
+from bson.errors import InvalidId
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.auth import create_access_token, decode_access_token, get_password_hash, verify_password
+from app.database import get_database
+from app.models import GoogleAuthRequest, TokenResponse, UserLogin, UserResponse, UserSignup
+from app.services.google_auth import GoogleAuthError, google_client_id, verify_google_access_token
 
 router = APIRouter()
 security = HTTPBearer()
 
-
-# ===== SIGNUP =====
-
-@router.post("/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-async def signup(user_data: UserSignup):
-    """
-    Create a new user account
-    
-    Args:
-        user_data: User signup information (email, password, full_name)
-        
-    Returns:
-        TokenResponse: JWT token and user information
-    """
-    db = get_database()
-    users_collection = db["users"]
-    
-    # Check if user already exists
-    existing_user = users_collection.find_one({"email": user_data.email})
-    if existing_user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
-        )
-    
-    # Hash password
-    hashed_password = get_password_hash(user_data.password)
-    
-    # Create user document
-    user_doc = {
-        "email": user_data.email,
-        "password": hashed_password,
-        "full_name": user_data.full_name,
-        "created_at": datetime.utcnow(),
-        "updated_at": datetime.utcnow()
-    }
-    
-    # Insert user
-    result = users_collection.insert_one(user_doc)
-    user_id = str(result.inserted_id)
-    
-    # Create access token
-    token_data = {"sub": user_id, "email": user_data.email}
-    access_token = create_access_token(data=token_data)
-    
-    # Return token and user info
-    return TokenResponse(
-        access_token=access_token,
-        user=UserResponse(
-            id=user_id,
-            email=user_data.email,
-            full_name=user_data.full_name,
-            created_at=user_doc["created_at"]
-        )
-    )
+INVALID_LOGIN = "Incorrect email or password."
 
 
-# ===== LOGIN =====
+def _users():
+    return get_database()["users"]
 
-@router.post("/login", response_model=TokenResponse)
-async def login(credentials: UserLogin):
-    """
-    Authenticate user and return JWT token
-    
-    Args:
-        credentials: User login credentials (email, password)
-        
-    Returns:
-        TokenResponse: JWT token and user information
-    """
-    db = get_database()
-    users_collection = db["users"]
-    
-    # Find user by email
-    user = users_collection.find_one({"email": credentials.email})
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password"
-        )
-    
-    # Verify password
-    if not verify_password(credentials.password, user["password"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password"
-        )
-    
-    # Create access token
+
+def _find_user_by_email(email: str):
+    """Emails are stored lowercase; the regex fallback finds accounts created before that."""
+    users = _users()
+    user = users.find_one({"email": email})
+    if user is None:
+        user = users.find_one({"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}})
+    return user
+
+
+def _token_response(user: dict) -> TokenResponse:
     user_id = str(user["_id"])
-    token_data = {"sub": user_id, "email": user["email"]}
-    access_token = create_access_token(data=token_data)
-    
-    # Return token and user info
+    token = create_access_token(data={"sub": user_id, "email": user["email"]})
     return TokenResponse(
-        access_token=access_token,
+        access_token=token,
         user=UserResponse(
             id=user_id,
             email=user["email"],
             full_name=user["full_name"],
-            created_at=user["created_at"]
-        )
+            created_at=user["created_at"],
+        ),
     )
 
 
-# ===== GET CURRENT USER =====
+@router.get("/providers")
+def get_providers():
+    """Which sign-in methods are switched on. The frontend uses this to set up Google."""
+    client_id = google_client_id()
+    return {"password": True, "google": bool(client_id), "google_client_id": client_id or None}
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
-) -> dict:
-    """
-    Dependency to get current authenticated user from JWT token
-    
-    Args:
-        credentials: HTTP Bearer token credentials
-        
-    Returns:
-        dict: Current user data
-        
-    Raises:
-        HTTPException: If token is invalid or user not found
-    """
-    token = credentials.credentials
-    payload = decode_access_token(token)
-    
-    if payload is None:
+
+@router.post("/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def signup(user_data: UserSignup):
+    email = user_data.email.strip().lower()
+    if _find_user_by_email(email):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists. Log in instead.")
+
+    now = datetime.utcnow()
+    user_doc = {
+        "email": email,
+        "password": get_password_hash(user_data.password),
+        "full_name": user_data.full_name.strip(),
+        "auth_providers": ["password"],
+        "created_at": now,
+        "updated_at": now,
+    }
+    user_doc["_id"] = _users().insert_one(user_doc).inserted_id
+    return _token_response(user_doc)
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(credentials: UserLogin):
+    user = _find_user_by_email(credentials.email.strip().lower())
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=INVALID_LOGIN)
+    if not user.get("password"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-            headers={"WWW-Authenticate": "Bearer"},
+            detail="This account signs in with Google. Use Continue with Google instead.",
         )
-    
-    user_id = payload.get("sub")
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-            headers={"WWW-Authenticate": "Bearer"},
+    if not verify_password(credentials.password, user["password"]):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=INVALID_LOGIN)
+    return _token_response(user)
+
+
+@router.post("/google", response_model=TokenResponse)
+def google_sign_in(body: GoogleAuthRequest):
+    """Sign in or sign up with Google. Links to an existing account with the same verified email."""
+    try:
+        profile = verify_google_access_token(body.access_token)
+    except GoogleAuthError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    users = _users()
+    now = datetime.utcnow()
+    user = users.find_one({"google_id": profile["google_id"]}) or _find_user_by_email(profile["email"])
+
+    if user:
+        users.update_one(
+            {"_id": user["_id"]},
+            {"$set": {"google_id": profile["google_id"], "updated_at": now}, "$addToSet": {"auth_providers": "google"}},
         )
-    
-    # Get user from database
-    db = get_database()
-    users_collection = db["users"]
-    user = users_collection.find_one({"_id": ObjectId(user_id)})
-    
+        return _token_response(user)
+
+    user_doc = {
+        "email": profile["email"],
+        "password": None,
+        "full_name": profile["full_name"],
+        "google_id": profile["google_id"],
+        "auth_providers": ["google"],
+        "created_at": now,
+        "updated_at": now,
+    }
+    user_doc["_id"] = users.insert_one(user_doc).inserted_id
+    return _token_response(user_doc)
+
+
+# ===== CURRENT USER =====
+
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
+    """Dependency: the signed-in user from the Bearer token, or 401."""
+    unauthorized = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Your session has expired. Log in again.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    payload = decode_access_token(credentials.credentials)
+    if not payload or not payload.get("sub"):
+        raise unauthorized
+    try:
+        user = _users().find_one({"_id": ObjectId(payload["sub"])})
+    except InvalidId:
+        raise unauthorized
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found"
-        )
-    
+        raise unauthorized
     return {
         "id": str(user["_id"]),
         "email": user["email"],
-        "full_name": user["full_name"]
+        "full_name": user["full_name"],
+        "created_at": user["created_at"],
     }
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(current_user: dict = Depends(get_current_user)):
-    """
-    Get current authenticated user information
-    
-    Returns:
-        UserResponse: Current user data
-    """
-    db = get_database()
-    users_collection = db["users"]
-    user = users_collection.find_one({"_id": ObjectId(current_user["id"])})
-    
-    return UserResponse(
-        id=str(user["_id"]),
-        email=user["email"],
-        full_name=user["full_name"],
-        created_at=user["created_at"]
-    )
-
+def get_me(current_user: dict = Depends(get_current_user)):
+    return UserResponse(**current_user)

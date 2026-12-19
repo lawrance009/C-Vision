@@ -1,116 +1,112 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { useNavigate, Link } from "react-router-dom";
-import "./Auth.css";
+import AuthLayout, { GoogleButton, PasswordField } from "./AuthLayout";
 
 export default function Signup() {
-  const { signup } = useAuth();
+  const { signup, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(null);
+
+  const tooShort = password.length > 0 && password.length < 8;
+
+  const finish = (result) => {
+    if (result.success) navigate("/dashboard", { replace: true });
+    else setError(result.error);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match");
+    if (password.length < 8) {
+      setError("Use a password with at least 8 characters.");
       return;
     }
+    setError("");
+    setBusy("password");
+    finish(await signup(email, password, fullName));
+    setBusy(null);
+  };
 
-    setLoading(true);
-    await signup(email, password, fullName);
-    navigate("/dashboard");
-    setLoading(false);
+  const handleGoogle = async () => {
+    setError("");
+    setBusy("google");
+    finish(await loginWithGoogle());
+    setBusy(null);
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-container">
-        {/* LEFT – FORM */}
-        <motion.div
-          className="auth-form-container"
-          initial={{ opacity: 0, x: -40 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <div className="auth-form-wrapper">
-            <div className="auth-brand">CVision</div>
+    <AuthLayout
+      title="Create your account"
+      subtitle="Check your CV against real jobs and keep every version in one place."
+      footer={
+        <>
+          Already have an account? <Link to="/login">Log in</Link>
+        </>
+      }
+    >
+      <GoogleButton label="Sign up with Google" onClick={handleGoogle} disabled={!!busy} />
 
-            <h2 className="auth-title">Create your account</h2>
-            <p className="auth-subtitle">
-              Start building AI-optimized resumes today
-            </p>
-
-            {error && <div className="auth-error">{error}</div>}
-
-            <form onSubmit={handleSubmit} className="auth-form">
-              <div className="auth-input-group">
-                <label>Full Name</label>
-                <input
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="auth-input-group">
-                <label>Email Address</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="auth-input-group">
-                <label>Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="auth-input-group">
-                <label>Confirm Password</label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="auth-submit-btn"
-                disabled={loading}
-              >
-                {loading ? "Creating account..." : "Sign Up"}
-              </button>
-            </form>
-
-            <div className="auth-switch">
-              <span>Already have an account? </span>
-              <Link to="/login" className="auth-link">
-                Login
-              </Link>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* RIGHT – IMAGE */}
-        <div className="auth-visual"></div>
+      <div className="auth-divider">
+        <span>or with email</span>
       </div>
-    </div>
+
+      <form onSubmit={handleSubmit} className="auth-form">
+        <div className="field">
+          <label className="field-label" htmlFor="signup-name">
+            Full name
+          </label>
+          <input
+            id="signup-name"
+            className="input"
+            type="text"
+            autoComplete="name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            maxLength={100}
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor="signup-email">
+            Email
+          </label>
+          <input
+            id="signup-email"
+            className="input"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </div>
+
+        <PasswordField
+          id="signup-password"
+          label="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          hint={tooShort ? `${8 - password.length} more characters needed` : "At least 8 characters"}
+          invalid={tooShort}
+        />
+
+        {error && (
+          <p className="notice notice-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={!!busy}>
+          {busy === "password" ? <span className="spinner" aria-label="Creating account" /> : "Create account"}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }
