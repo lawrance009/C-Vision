@@ -88,3 +88,60 @@ def test_stage_base_cv_and_overview(client, monkeypatch):
     assert c.get("/api/analysis/overview").json()["base_resume"]["resume_id"] == other  # newest wins
     assert c.put(f"/api/analysis/resumes/{rid}/base").status_code == 200
     assert c.get("/api/analysis/overview").json()["base_resume"]["resume_id"] == rid  # flagged wins
+
+
+def test_learning_plan_and_recheck(client, monkeypatch):
+    c, rid, db = client
+    monkeypatch.setattr(analysis, "match_cv_to_job", fake_ai({"requirements": [
+        {"requirement": "React", "skill": "React", "importance": "must", "status": "met", "evidence": "patient booking app in React"},
+        {"requirement": "Kubernetes", "skill": "Kubernetes", "importance": "must", "status": "missing"},
+    ]}))
+    aid = c.post("/api/analysis/analyze", data={"resume_id": rid, "job_description_text": "React and Kubernetes."}).json()["analysis_id"]
+
+    calls = []
+    def fake_plan(job, gaps):
+        calls.append(gaps)
+        return {"plan": [{"skill": "Kubernetes", "what": "w", "why": "y", "steps": [{"type": "project", "text": "Deploy an app"}], "hours": 30, "proof": "p"}]}
+    monkeypatch.setattr(analysis, "create_learning_plan", fake_plan)
+    first = c.post(f"/api/analysis/{aid}/learning-plan").json()
+    again = c.post(f"/api/analysis/{aid}/learning-plan").json()
+    assert first["plan"][0]["hours"] == 30 and again["cached"] is True and calls == [["Kubernetes"]]
+
+    new_cv = str(db["resumes"].insert_one({"user_id": "u1", "file_name": "v2.pdf", "created_at": datetime.utcnow(),
+        "resume_text": CV + " Deployed services on Kubernetes with Helm."}).inserted_id)
+    monkeypatch.setattr(analysis, "match_cv_to_job", fake_ai({"requirements": [
+        {"requirement": "React", "skill": "React", "importance": "must", "status": "met", "evidence": "patient booking app in React"},
+        {"requirement": "Kubernetes", "skill": "Kubernetes", "importance": "must", "status": "met", "evidence": "Deployed services on Kubernetes"},
+    ]}))
+    r = c.post(f"/api/analysis/{aid}/recheck").json()  # base CV = newest upload
+    assert r["verdict"] == "apply" and r["progress"]["improved"][0]["skill"] == "Kubernetes"
+    assert r["progress"]["verdict_before"] == "learn"
+    hist = c.get("/api/analysis/history").json()
+    assert [h["analysis_id"] for h in hist] == [r["analysis_id"]]  # the old check is superseded
+    assert c.get(f"/api/analysis/results/{aid}").json()["superseded_by"] == r["analysis_id"]
+
+
+def test_optimized_cv_never_keeps_invented_skills(client, monkeypatch):
+    c, rid, db = client
+    monkeypatch.setattr(analysis, "match_cv_to_job", fake_ai({"requirements": [
+        {"requirement": "React", "skill": "React", "importance": "must", "status": "met", "evidence": "patient booking app in React"},
+        {"requirement": "Kubernetes", "skill": "Kubernetes", "importance": "must", "status": "missing"},
+    ]}))
+    aid = c.post("/api/analysis/analyze", data={"resume_id": rid, "job_description_text": "React and Kubernetes."}).json()["analysis_id"]
+    tid = str(db["cv_templates"].insert_one({"name": "Modern", "category": "modern"}).inserted_id)
+    monkeypatch.setattr(analysis, "create_optimized_cv_data", lambda cv, job, reqs: {
+        "personal_info": {"full_name": "Jordan Ellis"},
+        "summary": "React developer. Seasoned Kubernetes operator.",
+        "experience": [{"job_title": "Dev", "company": "Northwind", "description": "Built a patient booking app in React.\nScaled Kubernetes clusters."}],
+        "skills": ["React", "TypeScript", "Kubernetes"],
+        "changes": [{"section": "Summary", "before": "", "after": "Seasoned Kubernetes operator.", "reason": "Kubernetes"},
+                    {"section": "Experience", "before": "Built a patient booking app in React", "after": "Shipped a React booking app", "reason": "React"}],
+    })
+    r = c.post("/api/analysis/create-optimized-cv", data={"analysis_id": aid, "template_id": tid}).json()
+    text = str(r["cv_data"])
+    assert "Kubernetes" not in text
+    assert r["cv_data"]["skills"] == ["React", "TypeScript"]
+    assert r["optimization"]["removed_skills"] == ["Kubernetes"] and len(r["optimization"]["removed_sentences"]) == 2
+    assert [ch["reason"] for ch in r["optimization"]["changes"]] == ["React"]
+    assert c.get(f"/api/analysis/optimization/{r['cv_id']}").json()["changes"][0]["after"] == "Shipped a React booking app"
+    assert c.get("/api/analysis/history").json()[0]["stage"] == "cv_ready"

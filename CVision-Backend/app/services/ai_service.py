@@ -137,147 +137,114 @@ def extract_keywords(text: str) -> List[str]:
     return found_keywords[:10]  # Return top 10
 
 
-def create_optimized_cv_data(resume_text: str, job_description: str) -> Dict:
-    """
-    Extract CV data from resume text and create an optimized CV structure
-    tailored for the specific job description.
-    
-    Args:
-        resume_text: Extracted text from the original resume
-        job_description: Job description to optimize for
-        
-    Returns:
-        dict: Structured CV data optimized for the job
-    """
-    
+OPTIMIZE_SYSTEM = (
+    "You tailor CVs for a careers tool whose promise is honesty. You may reorder, reword and "
+    "emphasise what the CV already shows. You never add a skill, tool, employer, date, number or "
+    "achievement that is not in the original CV. You return only JSON."
+)
+
+OPTIMIZE_PROMPT = """Tailor this CV for the job below.
+
+What the check found (use it):
+- Proven in the CV (bring these forward, keep the evidence): {met}
+- Only partly shown (make the existing evidence clearer, do not exaggerate): {partial}
+- NOT in the CV (do not mention these anywhere): {missing}
+
+Rules:
+1. Copy names, employers, job titles, dates, schools, numbers and contact details exactly.
+2. Rewrite the summary in 2-3 sentences around the proven requirements.
+3. Reorder bullets so the most relevant come first; reword them with strong verbs, keeping every fact true.
+4. "skills": only skills that appear in the original CV, most relevant first.
+5. "changes": up to 10 notes on what you changed. "before" is the original wording copied word for word
+   (empty if you only reordered), "after" is your wording, "reason" says which requirement it serves.
+
+Return JSON with exactly these keys:
+{{"personal_info": {{"full_name": "", "email": "", "phone": "", "address": "", "linkedin": "", "website": ""}},
+ "summary": "",
+ "experience": [{{"job_title": "", "company": "", "location": "", "start_date": "", "end_date": "", "description": "one bullet per line"}}],
+ "education": [{{"degree": "", "institution": "", "location": "", "graduation_date": "", "gpa": ""}}],
+ "skills": [],
+ "certifications": [{{"name": "", "issuer": "", "date": ""}}],
+ "projects": [{{"name": "", "description": "", "technologies": []}}],
+ "languages": [{{"language": "", "proficiency": ""}}],
+ "changes": [{{"section": "", "before": "", "after": "", "reason": ""}}]}}
+
+JOB DESCRIPTION:
+<<<
+{job}
+>>>
+
+ORIGINAL CV:
+<<<
+{cv}
+>>>"""
+
+
+def _json_call(kind: str, system: str, prompt: str, temperature: float, max_tokens: int) -> Dict:
     if not os.getenv("OPENAI_API_KEY"):
         raise AIServiceError(NOT_CONFIGURED)
-
+    started = time.perf_counter()
     try:
-        prompt = f"""You are an expert CV/resume parser and builder. Your task is to VERY CAREFULLY read and extract EVERY piece of information from the resume text below, then create a structured CV optimized for the job description.
-
-ORIGINAL RESUME TEXT (READ THIS VERY CAREFULLY):
-{resume_text}
-
-JOB DESCRIPTION TO OPTIMIZE FOR:
-{job_description}
-
-CRITICAL INSTRUCTIONS:
-1. READ THE RESUME TEXT LINE BY LINE - extract EVERY detail including:
-   - Full name (look at the top/header of resume)
-   - Email address (look for @ symbol)
-   - Phone number (look for digits, +, -, parentheses)
-   - Physical address (look for street, city, state, country)
-   - LinkedIn profile (look for linkedin.com or LinkedIn)
-   - Personal website/portfolio (look for http, https, www)
-   - ALL work experiences with dates, companies, locations, job titles
-   - ALL education entries with degrees, institutions, dates, GPAs
-   - ALL skills mentioned anywhere in the resume
-   - ALL certifications with names, issuers, dates
-   - ALL projects with names, descriptions, technologies
-   - ALL languages with proficiency levels
-   - Professional summary/objective if present
-
-2. EXTRACT EVERYTHING - Do not skip any information. If you see it in the resume, include it.
-
-3. OPTIMIZE for the job:
-   - Rewrite the professional summary to highlight qualifications matching the job
-   - Emphasize experiences and achievements relevant to the job requirements
-   - Prioritize skills that match the job description
-   - Use keywords from the job description naturally
-   - Quantify achievements where possible (numbers, percentages, metrics)
-
-4. MAINTAIN ACCURACY - All extracted information must be truthful and accurate to the original resume.
-
-Return ONLY valid JSON in this exact format (no markdown, no code blocks, just pure JSON):
-{{
-    "personal_info": {{
-        "full_name": "<extract exact full name from resume>",
-        "email": "<extract email address if present, else empty string>",
-        "phone": "<extract phone number if present, else empty string>",
-        "address": "<extract full address if present, else empty string>",
-        "linkedin": "<extract LinkedIn URL if present, else empty string>",
-        "website": "<extract website URL if present, else empty string>"
-    }},
-    "summary": "<create 2-3 sentence professional summary optimized for this job, highlighting most relevant qualifications>",
-    "experience": [
-        {{
-            "job_title": "<exact job title from resume>",
-            "company": "<exact company name from resume>",
-            "location": "<location if mentioned, else empty string>",
-            "start_date": "<exact start date from resume>",
-            "end_date": "<exact end date or 'Present' if current>",
-            "description": "<rewrite job description emphasizing achievements and responsibilities relevant to the job. Include metrics and action verbs. Make it impactful but truthful>"
-        }}
-    ],
-    "education": [
-        {{
-            "degree": "<exact degree name from resume>",
-            "institution": "<exact institution name from resume>",
-            "location": "<location if mentioned, else empty string>",
-            "graduation_date": "<exact graduation date from resume>",
-            "gpa": "<GPA if mentioned, else empty string>"
-        }}
-    ],
-    "skills": ["<list ALL skills found in resume, prioritizing job-relevant ones first>"],
-    "certifications": [
-        {{
-            "name": "<exact certification name>",
-            "issuer": "<issuing organization>",
-            "date": "<date if present, else empty string>"
-        }}
-    ],
-    "projects": [
-        {{
-            "name": "<project name>",
-            "description": "<project description emphasizing job relevance>",
-            "technologies": ["<technologies used>"]
-        }}
-    ],
-    "languages": [
-        {{
-            "language": "<language name>",
-            "proficiency": "<proficiency level if mentioned>"
-        }}
-    ]
-}}
-
-Remember: Extract EVERYTHING. Be thorough. Don't miss any details."""
-
         response = client.chat.completions.create(
             model=MODEL,
-            messages=[
-                {
-                    "role": "system",
-                    "content": "You are an expert CV/resume parser. Your job is to extract EVERY piece of information from resumes with extreme accuracy. Read carefully, extract thoroughly, and maintain complete accuracy. You MUST return ONLY valid JSON format, no markdown code blocks, no explanations, just pure JSON."
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
-            temperature=0.3,  # Lower temperature for more accurate extraction
-            max_tokens=4000  # Increased for longer resumes
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            response_format={"type": "json_object"},
+            temperature=temperature,
+            seed=7,
+            max_tokens=max_tokens,
+            timeout=90,
         )
-        
-        # Parse the response
-        import json
-        analysis_text = response.choices[0].message.content
-        
-        # Try to parse as JSON directly
-        try:
-            cv_data = json.loads(analysis_text)
-            return cv_data
-        except json.JSONDecodeError:
-            # Fallback: try to extract JSON from markdown or text
-            import re
-            json_match = re.search(r'\{.*\}', analysis_text, re.DOTALL)
-            if json_match:
-                cv_data = json.loads(json_match.group())
-                return cv_data
-            else:
-                raise ValueError("Could not parse AI response as JSON")
-        
+        data = json.loads(response.choices[0].message.content or "{}")
     except Exception as e:
-        log.warning("ai.optimize.failed", extra={"ctx": {"error": type(e).__name__}})
-        raise AIServiceError("Creating the optimized CV failed. Try again in a moment.") from e
+        log.warning(f"ai.{kind}.failed", extra={"ctx": {"error": type(e).__name__, "ms": _ms(started)}})
+        raise AIServiceError("The AI step failed. Try again in a moment.") from e
+    usage = getattr(response, "usage", None)
+    log.info(f"ai.{kind}.ok", extra={"ctx": {
+        "model": MODEL, "ms": _ms(started),
+        "prompt_tokens": getattr(usage, "prompt_tokens", None),
+        "completion_tokens": getattr(usage, "completion_tokens", None),
+    }})
+    if not isinstance(data, dict):
+        raise AIServiceError("The AI returned something we couldn't use. Try again.")
+    return data
+
+
+def create_optimized_cv_data(resume_text: str, job_description: str, requirements: List[Dict] = ()) -> Dict:
+    """Tailored CV data plus "changes". The caller runs honesty.guard_cv on it."""
+    def names(status):
+        return ", ".join(r["skill"] for r in requirements if r.get("status") == status) or "none"
+
+    prompt = OPTIMIZE_PROMPT.format(
+        met=names("met"), partial=names("partial"), missing=names("missing"),
+        job=job_description, cv=resume_text[:MAX_CV_CHARS],
+    )
+    return _json_call("optimize", OPTIMIZE_SYSTEM, prompt, temperature=0.2, max_tokens=4000)
+
+
+LEARN_SYSTEM = (
+    "You are a practical career coach. You explain skills plainly and suggest realistic ways to learn "
+    "and prove them. You never invent links, course names or providers. You return only JSON."
+)
+
+LEARN_PROMPT = """The person is missing these must-haves for the job below: {gaps}
+
+For each one, write:
+- "skill": the skill, exactly as given
+- "what": one sentence, plain English, what it is
+- "why": one sentence on why THIS job needs it, based on the job description
+- "steps": 2-4 concrete learning steps. Each has "type" (one of: docs, course, project, practice, certification)
+  and "text" (what to do, without links or brand names of courses)
+- "hours": a realistic total to reach a level worth putting on a CV, as a whole number
+- "proof": one sentence on how to show it on a CV once done (e.g. a project bullet)
+
+Return JSON: {{"plan": [{{"skill": "", "what": "", "why": "", "steps": [{{"type": "project", "text": ""}}], "hours": 20, "proof": ""}}]}}
+
+JOB DESCRIPTION:
+<<<
+{job}
+>>>"""
+
+
+def create_learning_plan(job_description: str, gaps: List[str]) -> Dict:
+    prompt = LEARN_PROMPT.format(gaps=", ".join(gaps), job=job_description[:15000])
+    return _json_call("learn", LEARN_SYSTEM, prompt, temperature=0.3, max_tokens=2500)

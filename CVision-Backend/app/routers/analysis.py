@@ -10,9 +10,11 @@ from app.database import get_database
 from app.routers.auth import get_current_user
 from app.models import JobDescription, AnalysisResult, AnalysisStatus
 from app.services.resume_parser import parse_resume
-from app.services.ai_service import AIServiceError, match_cv_to_job, create_optimized_cv_data
+from app.services.ai_service import AIServiceError, create_learning_plan, create_optimized_cv_data, match_cv_to_job
 from app.services.matching import AIMatch, build_result
 from app.services.next_steps import STAGES, next_steps, skills_to_learn
+from app.services.honesty import banned_skills, guard_cv, verify_changes
+from app.services.learning import LearnPlan, keep_asked, progress
 from app.models import CVData
 from bson import ObjectId
 from datetime import datetime
@@ -173,6 +175,35 @@ async def create_job_description(
     }
 
 
+async def _run_check(resume_text: str, job_text: str) -> dict:
+    """
+    Matching engine v2: the AI reads, the code decides (app/services/matching.py).
+    The AI call is blocking, so it runs in a worker thread instead of freezing the server.
+    """
+    try:
+        raw = await run_in_threadpool(match_cv_to_job, resume_text, job_text)
+        match = AIMatch.model_validate(raw)
+    except AIServiceError as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+    except ValidationError as e:
+        log.warning("ai.match.invalid", extra={"ctx": {"errors": len(e.errors()), "first": e.errors()[0].get("type")}})
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The AI returned a result we couldn't check, so we're not showing a score. Try again.",
+        )
+    result = build_result(match, resume_text)
+    log.info(
+        "analysis.done",
+        extra={"ctx": {
+            "verdict": result["verdict"],
+            "score": result["fit_score"],
+            "requirements": len(result["requirements"]),
+            "unverified_quotes": sum(1 for r in result["requirements"] if not r["verified"]),
+        }},
+    )
+    return result
+
+
 @router.post("/analyze")
 async def analyze_resume(
     resume_id: str = Form(...),
@@ -254,31 +285,7 @@ async def analyze_resume(
             detail="That job description is very long. Paste just the role and its requirements."
         )
     
-    # Matching engine v2: the AI reads, the code decides (app/services/matching.py).
-    # The AI call is blocking, so it runs in a worker thread instead of freezing the server.
-    try:
-        raw = await run_in_threadpool(match_cv_to_job, resume["resume_text"], job_description_text_final)
-        match = AIMatch.model_validate(raw)
-    except AIServiceError as e:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
-    except ValidationError as e:
-        log.warning("ai.match.invalid", extra={"ctx": {"errors": len(e.errors()), "first": e.errors()[0].get("type")}})
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The AI returned a result we couldn't check, so we're not showing a score. Try again.",
-        )
-
-    analysis_result = build_result(match, resume["resume_text"])
-    unverified = sum(1 for r in analysis_result["requirements"] if not r["verified"])
-    log.info(
-        "analysis.done",
-        extra={"ctx": {
-            "verdict": analysis_result["verdict"],
-            "score": analysis_result["fit_score"],
-            "requirements": len(analysis_result["requirements"]),
-            "unverified_quotes": unverified,
-        }},
-    )
+    analysis_result = await _run_check(resume["resume_text"], job_description_text_final)
 
     job_title_final = (job_title or "").strip()[:200] or analysis_result.pop("detected_job_title", "") or None
     company_final = (company or "").strip()[:200] or analysis_result.pop("detected_company", "") or None
@@ -359,6 +366,11 @@ async def get_analysis_result(
             "requirements": analysis.get("requirements", []),
             "score_breakdown": analysis.get("score_breakdown"),
             "gaps": analysis.get("gaps", []),
+            "progress": analysis.get("progress"),
+            "previous_id": analysis.get("previous_id"),
+            "superseded_by": analysis.get("superseded_by"),
+            "learning_plan": analysis.get("learning_plan"),
+            "stage": analysis.get("stage", "checked"),
             "status": analysis["status"],
             "job_title": analysis.get("job_title"),
             "company": analysis.get("company"),
@@ -401,7 +413,7 @@ def _history_item(analysis: dict) -> dict:
 
 def _history(user_id: str, limit: int = 100) -> list:
     db = get_database()
-    cursor = db["analyses"].find({"user_id": user_id}).sort("created_at", -1).limit(limit)
+    cursor = db["analyses"].find({"user_id": user_id, "superseded_by": {"$exists": False}}).sort("created_at", -1).limit(limit)
     return [_history_item(a) for a in cursor]
 
 
@@ -581,11 +593,13 @@ async def create_optimized_cv(
             detail="Invalid template ID"
         )
     
-    # Create optimized CV data using AI
+    # Tailor with the checklist, then enforce honesty in code (services/honesty.py).
+    requirements = analysis.get("requirements", [])
     try:
-        optimized_cv_data = _normalize_cv_data(
-            create_optimized_cv_data(resume["resume_text"], job_description_text)
-        )
+        raw = await run_in_threadpool(create_optimized_cv_data, resume["resume_text"], job_description_text, requirements)
+        changes = verify_changes(raw.get("changes"), resume["resume_text"], banned_skills(resume["resume_text"], requirements))
+        guarded, report = guard_cv(_normalize_cv_data(raw), resume["resume_text"], requirements)
+        optimized_cv_data = _normalize_cv_data(guarded)
     except AIServiceError as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
     except Exception as e:
@@ -594,7 +608,13 @@ async def create_optimized_cv(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The AI returned a CV we couldn't use. Try again."
         )
-    
+    optimization = {"analysis_id": analysis_id, "changes": changes, **report}
+    log.info("optimize.done", extra={"ctx": {
+        "changes": len(changes),
+        "removed_skills": len(report["removed_skills"]),
+        "removed_sentences": len(report["removed_sentences"]),
+    }})
+
     # Create CV document
     cv_doc = {
         "user_id": current_user["id"],
@@ -604,7 +624,8 @@ async def create_optimized_cv(
         "created_at": datetime.utcnow(),
         "updated_at": datetime.utcnow(),
         "source_analysis_id": analysis_id,
-        "source_resume_id": analysis["resume_id"]
+        "source_resume_id": analysis["resume_id"],
+        "optimization": optimization,
     }
     
     result = cvs_collection.insert_one(cv_doc)
@@ -618,6 +639,107 @@ async def create_optimized_cv(
         "cv_id": cv_id,
         "template_id": template_id,
         "cv_data": optimized_cv_data,
+        "optimization": optimization,
         "message": "Optimized CV created successfully"
     }
 
+
+
+def _own_analysis(analysis_id: str, user_id: str) -> dict:
+    try:
+        oid = ObjectId(analysis_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="That check could not be found.")
+    a = get_database()["analyses"].find_one({"_id": oid, "user_id": user_id})
+    if not a:
+        raise HTTPException(status_code=404, detail="That check could not be found.")
+    return a
+
+
+@router.get("/optimization/{cv_id}")
+async def get_optimization(cv_id: str, current_user: dict = Depends(get_current_user)):
+    """What the optimizer changed in a tailored CV, and what the honesty guard removed."""
+    try:
+        oid = ObjectId(cv_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="That CV could not be found.")
+    cv = get_database()["cvs"].find_one({"_id": oid, "user_id": current_user["id"]}, {"optimization": 1, "cv_name": 1})
+    if not cv:
+        raise HTTPException(status_code=404, detail="That CV could not be found.")
+    return cv.get("optimization") or None
+
+
+@router.post("/{analysis_id}/learning-plan")
+async def learning_plan(analysis_id: str, current_user: dict = Depends(get_current_user)):
+    """A plan for each missing must-have. Made once, then saved with the check."""
+    a = _own_analysis(analysis_id, current_user["id"])
+    if a.get("learning_plan"):
+        return {"plan": a["learning_plan"], "cached": True}
+    gaps = [r["skill"] for r in a.get("requirements", []) if r.get("importance") == "must" and r.get("status") == "missing"]
+    if not gaps:
+        return {"plan": [], "cached": False}
+    try:
+        raw = await run_in_threadpool(create_learning_plan, a.get("job_description_text", ""), gaps)
+        plan = keep_asked(LearnPlan.model_validate(raw), gaps)
+    except AIServiceError as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+    except ValidationError:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="The AI returned a plan we couldn't use. Try again.")
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="The AI returned a plan we couldn't use. Try again.")
+    get_database()["analyses"].update_one({"_id": a["_id"]}, {"$set": {"learning_plan": plan}})
+    log.info("learn.done", extra={"ctx": {"skills": len(plan)}})
+    return {"plan": plan, "cached": False}
+
+
+@router.post("/{analysis_id}/recheck")
+async def recheck(
+    analysis_id: str,
+    resume_id: Optional[str] = Form(None),
+    current_user: dict = Depends(get_current_user),
+):
+    """Check the same job again with an updated CV (the base CV by default) and show what moved."""
+    prev = _own_analysis(analysis_id, current_user["id"])
+    if not resume_id:
+        base = next((r for r in _resumes(current_user["id"]) if r["is_base"]), None)
+        resume_id = base["resume_id"] if base else prev["resume_id"]
+    try:
+        resume = get_database()["resumes"].find_one({"_id": ObjectId(resume_id), "user_id": current_user["id"]})
+    except Exception:
+        resume = None
+    if not resume:
+        raise HTTPException(status_code=404, detail="That CV could not be found.")
+    job_text = prev.get("job_description_text") or ""
+    if not job_text.strip():
+        raise HTTPException(status_code=400, detail="This check has no saved job description to check against.")
+
+    result = await _run_check(resume["resume_text"], job_text)
+    result.pop("detected_job_title", None)
+    result.pop("detected_company", None)
+    moved = {
+        **progress(prev.get("requirements", []), result["requirements"]),
+        "score_before": prev.get("fit_score"),
+        "score_after": result["fit_score"],
+        "verdict_before": prev.get("verdict"),
+    }
+    doc = {
+        "user_id": current_user["id"],
+        "resume_id": resume_id,
+        "job_description_id": prev.get("job_description_id"),
+        "job_description_text": job_text,
+        "job_title": prev.get("job_title"),
+        "company": prev.get("company"),
+        "resume_file_name": resume.get("file_name"),
+        **result,
+        "engine": "v2",
+        "stage": prev.get("stage", "checked"),
+        "previous_id": analysis_id,
+        "progress": moved,
+        "status": AnalysisStatus.COMPLETED.value,
+        "created_at": datetime.utcnow(),
+    }
+    new_id = str(get_database()["analyses"].insert_one(doc).inserted_id)
+    # The old check is superseded: keep it, but out of the active list.
+    get_database()["analyses"].update_one({"_id": prev["_id"]}, {"$set": {"stage": "closed", "superseded_by": new_id}})
+    log.info("recheck.done", extra={"ctx": {"improved": len(moved["improved"]), "worse": len(moved["worse"])}})
+    return {"analysis_id": new_id, "job_title": doc["job_title"], "company": doc["company"], "progress": moved, **result}
