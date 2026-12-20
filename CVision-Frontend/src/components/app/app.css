@@ -3,10 +3,16 @@
    ========================================================================= */
 
 .shell {
+  --side-w: 248px;
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
   min-height: 100vh;
   min-height: 100dvh;
+  transition: grid-template-columns var(--dur) var(--ease-out);
+}
+
+.shell[data-collapsed="true"] {
+  --side-w: 76px;
 }
 
 .side,
@@ -22,12 +28,16 @@
 .side {
   position: sticky;
   top: 0;
+  z-index: 45; /* above the sticky top bar (40), so the collapse button on the border isn't covered */
   height: 100vh;
   height: 100dvh;
 }
 
 .side-top {
   padding-inline: var(--s-2);
+  min-height: 34px;
+  display: flex;
+  align-items: center;
 }
 
 .side-nav {
@@ -41,6 +51,8 @@
   gap: var(--s-3);
   min-height: 40px;
   padding: 0 var(--s-3);
+  white-space: nowrap;
+  overflow: hidden;
   border-radius: var(--r-control);
   color: var(--ink-2);
   text-decoration: none;
@@ -59,20 +71,272 @@
   color: var(--pencil);
 }
 
+.side-link svg {
+  flex: none;
+}
+
 .side-bottom {
   margin-top: auto;
-  display: grid;
-  gap: var(--s-3);
-  padding-top: var(--s-4);
+  padding-top: var(--s-3);
   border-top: 1px solid var(--rule);
 }
 
-.side-user {
+/* ---------- Collapse button: a small disc sitting on the sidebar's border ---------- */
+.side-collapse {
+  position: absolute;
+  top: 26px; /* level with the logo */
+  right: 0;
+  translate: 50% 0; /* centered on the 1px border line */
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink-2);
+  box-shadow: 0 1px 2px rgba(10, 18, 34, 0.08);
+  opacity: 0.85;
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.side:hover .side-collapse,
+.side-collapse:focus-visible {
+  opacity: 1;
+}
+
+.side-collapse:hover {
+  color: var(--pencil);
+  border-color: var(--pencil);
+}
+
+.side-collapse:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+.side-collapse svg {
+  transition: rotate var(--dur) var(--ease-out);
+}
+
+.shell[data-collapsed="true"] .side-collapse svg {
+  rotate: 180deg;
+}
+
+/* ---------- Collapsed: icons only ---------- */
+.shell[data-collapsed="true"] .side {
+  padding-inline: var(--s-3);
+}
+
+.shell[data-collapsed="true"] .side .side-top {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.shell[data-collapsed="true"] .side .logo-word,
+.shell[data-collapsed="true"] .side .account-name,
+.shell[data-collapsed="true"] .side .account-chevron {
+  display: none;
+}
+
+.shell[data-collapsed="true"] .side .side-link {
+  justify-content: center;
+  padding: 0;
+}
+
+.shell[data-collapsed="true"] .side .side-link-label {
+  /* hidden visually, kept for screen readers */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.shell[data-collapsed="true"] .side .account-button {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+/* ---------- Account button + menu ---------- */
+.account {
+  position: relative;
+}
+
+.account-button {
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  padding-inline: var(--s-2);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--s-2);
+  border-radius: var(--r-control);
+  color: var(--ink);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.account-button:hover,
+.account-button[aria-expanded="true"] {
+  background: var(--desk);
+}
+
+.account-button:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+.account-name {
+  flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.account-chevron {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.account-menu {
+  position: absolute;
+  z-index: 60;
+  width: 240px;
+  padding: var(--s-2);
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+}
+
+/* Expanded sidebar: opens upward over the button. Collapsed: opens to the right. */
+.account-menu[data-side="top"] {
+  left: 0;
+  right: 0;
+  width: auto;
+  bottom: calc(100% + var(--s-2));
+  transform-origin: bottom center;
+}
+
+.account-menu[data-side="right"] {
+  left: calc(100% + var(--s-4));
+  bottom: 0;
+  transform-origin: bottom left;
+}
+
+.account-menu-head {
+  padding: var(--s-2) var(--s-3) var(--s-3);
+  border-bottom: 1px solid var(--rule);
+  min-width: 0;
+}
+
+.account-menu-name,
+.account-menu-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-name {
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.account-menu-email {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.account-menu-section {
+  padding: var(--s-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.account-menu-label {
+  margin-bottom: var(--s-2);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-control);
+  background: var(--desk);
+  border: 1px solid var(--rule);
+}
+
+.segmented-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  border-radius: calc(var(--r-control) - 3px);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.segmented-option:hover {
+  color: var(--ink);
+}
+
+.segmented-option[aria-checked="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(10, 18, 34, 0.12);
+}
+
+.segmented-option:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 1px;
+}
+
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 40px;
+  margin-top: var(--s-2);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-control);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.account-menu-item:hover {
+  background: var(--desk);
+  color: var(--ink);
+}
+
+.account-menu-logout:hover {
+  color: var(--redpen);
+}
+
+.account-menu-item:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell,
+  .side-collapse svg {
+    transition: none;
+  }
 }
 
 .avatar {
@@ -86,33 +350,6 @@
   color: var(--pencil-ink);
   font-size: var(--t-xs);
   font-weight: 700;
-}
-
-.side-user-text {
-  min-width: 0;
-}
-
-.side-user-name,
-.side-user-email {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.side-user-name {
-  font-size: var(--t-sm);
-  font-weight: 600;
-}
-
-.side-user-email {
-  font-size: var(--t-xs);
-  color: var(--ink-3);
-}
-
-.side-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 
 .drawer {

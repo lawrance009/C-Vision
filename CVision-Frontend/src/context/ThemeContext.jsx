@@ -37,7 +37,13 @@ export function ThemeProvider({ children }) {
     });
   }, []);
 
-  return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
+  // Pick a theme outright (the account menu's Light / Dark switch).
+  const chooseTheme = useCallback((next) => {
+    localStorage.setItem(STORAGE_KEY, next);
+    setTheme(next);
+  }, []);
+
+  return <ThemeContext.Provider value={{ theme, toggleTheme, chooseTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {
