@@ -3,6 +3,24 @@
    themes. Sizes are px on a 794 x 1123 (A4 at 96dpi) page.
    ========================================================================= */
 
+/* The CV carries its own reset, so it looks the same inside the app and in the PDF,
+   where the app's global.css isn't loaded. Zero specificity: every rule below wins. */
+:where(.cvd, .cvd *, .cvd *::before, .cvd *::after) {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:where(.cvd) :is(h1, h2, h3, h4) {
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+:where(.cvd) p {
+  text-wrap: pretty;
+}
+
 .paper {
   position: relative;
   width: 100%;
@@ -16,6 +34,35 @@
   top: 0;
   left: 0;
   transform-origin: 0 0;
+}
+
+/* Flowing preview: the CV grows past one page, as it does in the PDF */
+.paper-paged .cvd {
+  height: auto;
+  /* fill page 1, so the Sidebar layout's column reaches the bottom, as in the PDF */
+  min-height: var(--page1-content);
+  overflow: visible;
+  padding-bottom: 0;
+}
+
+.page-break {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 2px dashed #b8c3d9;
+  pointer-events: none;
+}
+
+.page-break span {
+  position: absolute;
+  right: 16px;
+  top: -13px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #eef2f9;
+  color: #4b5670;
+  font: 600 13px/20px system-ui, sans-serif;
 }
 
 .cvd {

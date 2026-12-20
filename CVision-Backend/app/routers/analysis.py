@@ -15,6 +15,7 @@ from app.services.matching import AIMatch, build_result
 from app.services.next_steps import STAGES, next_steps, skills_to_learn
 from app.services.honesty import banned_skills, guard_cv, verify_changes
 from app.services.learning import LearnPlan, keep_asked, progress
+from app.services.layouts import DEFAULT_LAYOUT, LAYOUT_KEYS
 from app.models import CVData
 from bson import ObjectId
 from datetime import datetime
@@ -503,7 +504,7 @@ async def overview(current_user: dict = Depends(get_current_user)):
 @router.post("/create-optimized-cv")
 async def create_optimized_cv(
     analysis_id: str = Form(...),
-    template_id: str = Form(...),
+    layout: str = Form(DEFAULT_LAYOUT),
     current_user: dict = Depends(get_current_user)
 ):
     """
@@ -511,7 +512,7 @@ async def create_optimized_cv(
     
     Args:
         analysis_id: Analysis ID to create CV from
-        template_id: Template ID to use for the CV
+        layout: Which CV layout to use (modern, classic, sidebar, swiss)
         current_user: Current authenticated user
         
     Returns:
@@ -522,7 +523,8 @@ async def create_optimized_cv(
     resumes_collection = db["resumes"]
     job_descriptions_collection = db["job_descriptions"]
     cvs_collection = db["cvs"]
-    templates_collection = db["cv_templates"]
+    if layout not in LAYOUT_KEYS:
+        raise HTTPException(status_code=422, detail="Unknown CV layout.")
     
     # Get analysis
     try:
@@ -580,20 +582,6 @@ async def create_optimized_cv(
     if not job_description_text:
         job_description_text = "Job requirements based on analysis"
     
-    # Verify template exists
-    try:
-        template = templates_collection.find_one({"_id": ObjectId(template_id)})
-        if not template:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Template not found"
-            )
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid template ID"
-        )
-    
     # Tailor with the checklist, then enforce honesty in code (services/honesty.py).
     requirements = analysis.get("requirements", [])
     try:
@@ -619,7 +607,8 @@ async def create_optimized_cv(
     # Create CV document
     cv_doc = {
         "user_id": current_user["id"],
-        "template_id": template_id,
+        "layout": layout,
+        "version": 1,
         "cv_name": f"{optimized_cv_data['personal_info']['full_name'] or 'My CV'} for {analysis.get('job_title') or 'this job'}",
         "cv_data": optimized_cv_data,
         "created_at": datetime.utcnow(),
@@ -638,7 +627,7 @@ async def create_optimized_cv(
     
     return {
         "cv_id": cv_id,
-        "template_id": template_id,
+        "layout": layout,
         "cv_data": optimized_cv_data,
         "optimization": optimization,
         "message": "Optimized CV created successfully"

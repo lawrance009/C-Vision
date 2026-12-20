@@ -53,7 +53,7 @@ function AnimatedRoutes() {
         <Route path="/dashboard" element={guarded(<Dashboard />)} />
         <Route path="/build" element={<Navigate to="/templates" replace />} />
         <Route path="/templates" element={guarded(<TemplateSelection />)} />
-        <Route path="/build/:templateId" element={guarded(<CVBuilder />)} />
+        <Route path="/build/:layout" element={guarded(<CVBuilder />)} />
         <Route path="/analyze" element={guarded(<AnalyzeCV />)} />
         <Route path="/jobs" element={guarded(<Jobs />)} />
         <Route path="*" element={<Navigate to="/" replace />} />

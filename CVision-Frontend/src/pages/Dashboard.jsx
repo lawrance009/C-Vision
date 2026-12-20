@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AiFillCheckCircle,
   AiOutlineArrowRight,
+  AiOutlineCopy,
   AiOutlineDelete,
+  AiOutlineDownload,
+  AiOutlineEdit,
+  AiOutlineEllipsis,
   AiOutlineFileSearch,
   AiOutlinePlus,
   AiOutlineUpload,
@@ -16,7 +20,8 @@ import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
-import { layoutFor } from "../lib/templates";
+import { layoutKey } from "../lib/templates";
+import { downloadCvPdf } from "../lib/cvPdf";
 import "./dashboard.css";
 
 const STEP_ICON = { apply: "apply", sharpen: "sharpen", learn: "learn" };
@@ -187,7 +192,68 @@ function SkillsToLearn({ skills }) {
   );
 }
 
-function SavedCvs({ cvs, layouts, onDelete }) {
+/** The ⋯ menu on a saved CV card. */
+function CvMenu({ cv, onRename, onDuplicate, onDownload, onDelete }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef(null);
+  const button = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => !wrap.current?.contains(e.target) && setOpen(false);
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const pick = (fn) => () => {
+    setOpen(false);
+    fn(cv);
+  };
+
+  return (
+    <div className="page-menu" ref={wrap} data-open={open}>
+      <button
+        ref={button}
+        type="button"
+        className="page-menu-btn"
+        aria-label={`Options for ${cv.cv_name}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <AiOutlineEllipsis />
+      </button>
+      {open && (
+        <div className="page-menu-list" role="menu">
+          <button type="button" role="menuitem" onClick={pick(onRename)}>
+            <AiOutlineEdit aria-hidden="true" /> Rename
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onDuplicate)}>
+            <AiOutlineCopy aria-hidden="true" /> Duplicate
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onDownload)}>
+            <AiOutlineDownload aria-hidden="true" /> Download PDF
+          </button>
+          <button type="button" role="menuitem" className="is-danger" onClick={pick(onDelete)}>
+            <AiOutlineDelete aria-hidden="true" /> Delete
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SavedCvs({ cvs, busyId, ...actions }) {
   return (
     <section aria-labelledby="saved-title">
       <div className="ov-sec">
@@ -197,17 +263,15 @@ function SavedCvs({ cvs, layouts, onDelete }) {
       </div>
       <ul className="pages">
         {cvs.map((cv) => (
-          <li key={cv.cv_id} className="page">
-            <Link to={`/build/${cv.template_id}?cvId=${cv.cv_id}`} className="page-link">
+          <li key={cv.cv_id} className="page" aria-busy={busyId === cv.cv_id || undefined}>
+            <Link to={`/build/${layoutKey(cv.layout)}?cvId=${cv.cv_id}`} className="page-link">
               <PaperPreview className="page-paper">
-                <CVDocument cv={cv.cv_data} layout={layouts[cv.template_id] || "modern"} />
+                <CVDocument cv={cv.cv_data} layout={layoutKey(cv.layout)} />
               </PaperPreview>
               <span className="page-name">{cv.cv_name}</span>
               <span className="page-meta">Edited {formatDate(cv.updated_at)}</span>
             </Link>
-            <button type="button" className="page-del" onClick={() => onDelete(cv)} aria-label={`Delete ${cv.cv_name}`}>
-              <AiOutlineDelete />
-            </button>
+            <CvMenu cv={cv} {...actions} />
           </li>
         ))}
         <li className="page">
@@ -230,7 +294,10 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [cvs, setCvs] = useState([]);
-  const [layouts, setLayouts] = useState({});
+  const [busyId, setBusyId] = useState(null);
+  const [toRename, setToRename] = useState(null);
+  const [newName, setNewName] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -261,9 +328,6 @@ export default function Dashboard() {
     api("/api/cv/", { token })
       .then(setCvs)
       .catch(onErr);
-    api("/api/templates/", { token })
-      .then((t) => setLayouts(Object.fromEntries(t.map((x) => [x.template_id, layoutFor(x.category || x.name)]))))
-      .catch(() => {});
   }, [token, loadOverview, onErr]);
 
   const setStage = async (check, stage) => {
@@ -289,6 +353,54 @@ export default function Dashboard() {
       toast.error(err.message);
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const startRename = (cv) => {
+    setNewName(cv.cv_name);
+    setToRename(cv);
+  };
+
+  const confirmRename = async (e) => {
+    e.preventDefault();
+    const name = newName.trim();
+    if (!name || name === toRename.cv_name) {
+      setToRename(null);
+      return;
+    }
+    setRenaming(true);
+    try {
+      const updated = await api(`/api/cv/${toRename.cv_id}`, { method: "PATCH", body: { cv_name: name }, token });
+      setCvs((list) => list.map((c) => (c.cv_id === updated.cv_id ? updated : c)));
+      setToRename(null);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRenaming(false);
+    }
+  };
+
+  const duplicate = async (cv) => {
+    setBusyId(cv.cv_id);
+    try {
+      const copy = await api(`/api/cv/${cv.cv_id}/duplicate`, { method: "POST", token });
+      setCvs((list) => [copy, ...list]);
+      toast.success(`Made "${copy.cv_name}"`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const download = async (cv) => {
+    setBusyId(cv.cv_id);
+    try {
+      await downloadCvPdf({ cv: cv.cv_data, layout: layoutKey(cv.layout), name: cv.cv_name, token });
+    } catch (err) {
+      toast.error(`Couldn't create the PDF: ${err.message}`);
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -344,7 +456,14 @@ export default function Dashboard() {
           </div>
         )}
 
-        <SavedCvs cvs={cvs} layouts={layouts} onDelete={setToDelete} />
+        <SavedCvs
+          cvs={cvs}
+          busyId={busyId}
+          onRename={startRename}
+          onDuplicate={duplicate}
+          onDownload={download}
+          onDelete={setToDelete}
+        />
       </div>
 
       <Modal
@@ -363,6 +482,37 @@ export default function Dashboard() {
         }
       >
         <p>"{toDelete?.cv_name}" will be permanently deleted. This can't be undone.</p>
+      </Modal>
+
+      <Modal
+        open={!!toRename}
+        onClose={() => !renaming && setToRename(null)}
+        title="Rename CV"
+        actions={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setToRename(null)} disabled={renaming}>
+              Cancel
+            </button>
+            <button type="submit" form="rename-form" className="btn btn-primary" disabled={renaming || !newName.trim()}>
+              {renaming ? <span className="spinner" aria-label="Saving" /> : "Save name"}
+            </button>
+          </>
+        }
+      >
+        <form id="rename-form" onSubmit={confirmRename} className="field">
+          <label className="field-label" htmlFor="rename-input">
+            Name
+          </label>
+          <input
+            id="rename-input"
+            className="input"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            maxLength={120}
+            autoFocus
+          />
+          <p className="field-hint">Only you see this name. It&apos;s also the PDF&apos;s file name.</p>
+        </form>
       </Modal>
     </AppShell>
   );

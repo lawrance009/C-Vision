@@ -93,16 +93,6 @@ class OptimizedResume(BaseModel):
 
 # ===== CV TEMPLATE MODELS =====
 
-class CVTemplate(BaseModel):
-    """Model for CV template"""
-    template_id: str
-    name: str
-    description: str
-    preview_image: Optional[str] = None
-    category: str  # "modern", "classic", "creative", etc.
-    is_premium: bool = False
-
-
 class CVData(BaseModel):
     """Model for CV data structure"""
     personal_info: Dict

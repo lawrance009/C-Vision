@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import AppShell from "../components/app/AppShell";
 import Modal from "../components/ui/Modal";
 import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
-import { SAMPLE_CV, layoutFor } from "../lib/templates";
+import { LAYOUTS, SAMPLE_CV } from "../lib/templates";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
@@ -330,8 +330,7 @@ export default function AnalyzeCV() {
   const [loadingResult, setLoadingResult] = useState(!!analysisId);
 
   const [pickTemplate, setPickTemplate] = useState(false);
-  const [templates, setTemplates] = useState([]);
-  const [templateId, setTemplateId] = useState(null);
+  const [layout, setLayout] = useState(LAYOUTS[0].key);
   const [creating, setCreating] = useState(false);
 
   // Reopen a saved check from the URL
@@ -401,28 +400,17 @@ export default function AnalyzeCV() {
     setParams({});
   };
 
-  const openOptimize = useCallback(async () => {
-    setPickTemplate(true);
-    if (templates.length) return;
-    try {
-      const list = await api("/api/templates/");
-      setTemplates(list);
-      setTemplateId(list[0]?.template_id || null);
-    } catch (err) {
-      toast.error(err.message);
-    }
-  }, [templates.length, toast]);
+  const openOptimize = useCallback(() => setPickTemplate(true), []);
 
   const createOptimized = async () => {
-    if (!templateId) return;
     setCreating(true);
     try {
       const fd = new FormData();
       fd.append("analysis_id", result.analysis_id);
-      fd.append("template_id", templateId);
+      fd.append("layout", layout);
       const data = await api("/api/analysis/create-optimized-cv", { method: "POST", form: fd, token, timeout: 120000 });
       toast.success("Optimized CV created. Review it before you send it.");
-      navigate(`/build/${templateId}?cvId=${data.cv_id}`);
+      navigate(`/build/${data.layout}?cvId=${data.cv_id}`);
     } catch (err) {
       toast.error(err.message);
       setCreating(false);
@@ -572,7 +560,7 @@ export default function AnalyzeCV() {
             <button type="button" className="btn btn-secondary" onClick={() => setPickTemplate(false)} disabled={creating}>
               Cancel
             </button>
-            <button type="button" className="btn btn-primary" onClick={createOptimized} disabled={creating || !templateId}>
+            <button type="button" className="btn btn-primary" onClick={createOptimized} disabled={creating}>
               {creating ? (
                 <>
                   <span className="spinner" /> Writing your CV
@@ -586,19 +574,19 @@ export default function AnalyzeCV() {
       >
         <p>It uses only what's in your current CV, reworded and reordered for this job.</p>
         <div className="tpl-pick" role="radiogroup" aria-label="Template">
-          {templates.map((t) => (
+          {LAYOUTS.map((l) => (
             <button
               type="button"
-              key={t.template_id}
+              key={l.key}
               role="radio"
-              aria-checked={templateId === t.template_id}
+              aria-checked={layout === l.key}
               className="tpl-option"
-              onClick={() => setTemplateId(t.template_id)}
+              onClick={() => setLayout(l.key)}
             >
               <PaperPreview className="pick-paper">
-                <CVDocument cv={SAMPLE_CV} layout={layoutFor(t.category || t.name)} />
+                <CVDocument cv={SAMPLE_CV} layout={l.key} />
               </PaperPreview>
-              <span>{t.name}</span>
+              <span>{l.name}</span>
             </button>
           ))}
         </div>

@@ -7,9 +7,40 @@
 
 .save-state {
   align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
   font-size: var(--t-sm);
   color: var(--ink-3);
   margin-right: var(--s-2);
+}
+
+.save-state.is-ok::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pencil);
+}
+
+.save-state.is-warn {
+  color: var(--redpen);
+  font-weight: 500;
+}
+
+.ed-conflict {
+  margin-bottom: var(--s-5);
+}
+
+.ed-conflict p {
+  margin: 0;
+}
+
+.ed-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
 }
 
 @media (max-width: 560px) {

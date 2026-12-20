@@ -155,17 +155,19 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 ### Sprint 5: CV builder + real templates
 **Goal:** templates that actually look different, with the preview matching the PDF.
 
-- [ ] 3–4 truly distinct templates. Today the PDF looks the same whatever you pick.
-- [ ] Live preview in the browser that matches the downloaded PDF
-- [ ] Edit an existing CV, autosave, rename, duplicate, delete
-- [ ] Download always uses the latest edits
-- [ ] Safe PDF text (characters like `<` currently crash it)
+- [x] 3–4 truly distinct templates. Today the PDF looks the same whatever you pick.
+- [x] Live preview in the browser that matches the downloaded PDF
+- [x] Edit an existing CV, autosave, rename, duplicate, delete
+- [x] Download always uses the latest edits
+- [x] Safe PDF text (characters like `<` currently crash it)
 
 **Architect's corner**
 - How are PDFs made: ReportLab drawing code, or HTML → PDF (one template feeds both preview and PDF)?
 - Where are templates defined: in code, or as data in the database?
 
 **Done when:** the preview and the PDF look the same, and switching templates visibly changes the design.
+
+**Shipped (Sprint 5):** four layouts in code ([0008](docs/decisions/0008-cv-templates-in-code.md)). The PDF is printed by locked-down headless Chromium from the preview's own HTML ([0009](docs/decisions/0009-pdf-from-the-preview.md)); page breaks were measured to match the preview, which now flows onto more pages with markers. Autosave with version numbers and a conflict banner ([0010](docs/decisions/0010-autosave-with-versions.md)). Saved CV cards get Rename, Duplicate, Download PDF and Delete. ReportLab, `seed_templates.py` and `/api/templates` are removed. 17 new tests (65 in all), including real Chromium tests for escaping, multi-page output and network blocking.
 
 ---
 
@@ -209,5 +211,8 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 | 7 | 2 | AI failure behavior | Error, never fake results | Honesty is the product ([0006](docs/decisions/0006-no-fake-ai-results.md)) |
 | 8 | 2 | Where API code lives | One `src/lib/api.js` client | One place for errors, timeouts, auth |
 | 9 | 4→5 | Sign-in method | Passwordless email codes + Google; 5-min codes, 3 tries, layered rate limits | No passwords to leak or reset ([0007](docs/decisions/0007-passwordless-otp.md)) |
+| 10 | 5 | Where templates live | In code: fixed layout keys, each CV stores one | A design can't be described as data; no seed step ([0008](docs/decisions/0008-cv-templates-in-code.md)) |
+| 11 | 5 | How PDFs are made | Headless Chromium prints the preview's HTML, locked down | One template for preview and PDF; no drift ([0009](docs/decisions/0009-pdf-from-the-preview.md)) |
+| 12 | 5 | Saving | Autosave + version check (409 on conflict) | No lost work, no silent overwrite across tabs ([0010](docs/decisions/0010-autosave-with-versions.md)) |
 
 *(Fill in as we go. Every row gets a longer note in `docs/decisions/`.)*

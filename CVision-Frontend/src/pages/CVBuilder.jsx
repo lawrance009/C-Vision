@@ -6,7 +6,8 @@ import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
 import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
 import ChangesPanel from "../components/analysis/ChangesPanel";
-import { layoutFor } from "../lib/templates";
+import { LAYOUTS, layoutKey } from "../lib/templates";
+import { downloadCvPdf } from "../lib/cvPdf";
 import "./builder.css";
 
 const EMPTY = {
@@ -149,47 +150,70 @@ function TagInput({ label, values, onChange, placeholder }) {
   );
 }
 
+const AUTOSAVE_MS = 1500;
+
+const nameOf = (cv, cvName) => cvName.trim() || cv.personal_info.full_name.trim() || "My CV";
+
 export default function CVBuilder() {
-  const { templateId: routeTemplateId } = useParams();
+  const { layout: routeLayout } = useParams();
   const [params, setParams] = useSearchParams();
   const { token } = useAuth();
   const toast = useToast();
 
   const [cvId, setCvId] = useState(params.get("cvId"));
-  const [templateId, setTemplateId] = useState(routeTemplateId);
-  const [templates, setTemplates] = useState([]);
+  const [layout, setLayout] = useState(layoutKey(routeLayout));
   const [cvName, setCvName] = useState("");
   const [cv, setCv] = useState(EMPTY);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  // "idle" | "saving" | "saved" | "error" | "conflict"
+  const [saveState, setSaveState] = useState("idle");
+  const [saveError, setSaveError] = useState("");
   const [downloading, setDownloading] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const savedSnapshot = useRef("");
 
-  const snapshot = JSON.stringify({ cv, cvName, templateId });
+  // Refs hold what async saves need without going stale between renders.
+  const savedSnapshot = useRef("");
+  const version = useRef(0); // the server version our last load or save saw
+  const idRef = useRef(params.get("cvId"));
+  const inFlight = useRef(null);
+  const again = useRef(false);
+  const conflict = useRef(false);
+  const loaded = useRef(false); // nothing is "unsaved" until the CV (or the blank form) has loaded
+  const failedSnapshot = useRef(null); // after a failed save, retry only once something changes
+
+  const snapshot = JSON.stringify({ cv, cvName, layout });
   const dirty = !loading && snapshot !== savedSnapshot.current;
+  const latest = useRef({});
+  latest.current = { cv, cvName, layout, snapshot };
+
+  const applyServer = (data) => {
+    const n = normalize(data.cv_data);
+    const l = layoutKey(data.layout);
+    setCv(n);
+    setCvName(data.cv_name);
+    setLayout(l);
+    version.current = data.version;
+    savedSnapshot.current = JSON.stringify({ cv: n, cvName: data.cv_name, layout: l });
+  };
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const list = await api("/api/templates/");
-        if (!cancelled) setTemplates(list);
-        if (cvId) {
-          const data = await api(`/api/cv/${cvId}`, { token });
-          if (cancelled) return;
-          const n = normalize(data.cv_data);
-          setCv(n);
-          setCvName(data.cv_name);
-          setTemplateId(data.template_id);
-          savedSnapshot.current = JSON.stringify({ cv: n, cvName: data.cv_name, templateId: data.template_id });
+        if (idRef.current) {
+          const data = await api(`/api/cv/${idRef.current}`, { token });
+          if (!cancelled) applyServer(data);
         } else {
-          savedSnapshot.current = JSON.stringify({ cv: EMPTY, cvName: "", templateId: routeTemplateId });
+          savedSnapshot.current = JSON.stringify({ cv: EMPTY, cvName: "", layout: layoutKey(routeLayout) });
         }
       } catch (err) {
-        if (!cancelled) toast.error(err.message);
+        if (!cancelled) setLoadError(err.message);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          loaded.current = true;
+          setLoading(false);
+        }
       }
     })();
     return () => {
@@ -197,16 +221,113 @@ export default function CVBuilder() {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Warn before leaving with unsaved changes
+  /**
+   * Save what's on screen now. Only one save runs at a time; edits made during a save are
+   * picked up by one more save right after it. `force` overwrites after a conflict.
+   */
+  const saveNow = async ({ force = false } = {}) => {
+    if (inFlight.current) {
+      again.current = true;
+      return inFlight.current;
+    }
+    const { cv: c, cvName: n, layout: l, snapshot: snap } = latest.current;
+    if (!force && snap === savedSnapshot.current) return;
+    const body = { layout: l, cv_name: nameOf(c, n), cv_data: c };
+    setSaveState("saving");
+    inFlight.current = (async () => {
+      try {
+        const res = idRef.current
+          ? await api(`/api/cv/${idRef.current}`, { method: "PUT", body: { ...body, version: version.current, force }, token })
+          : await api("/api/cv/", { method: "POST", body, token });
+        version.current = res.version;
+        if (!idRef.current) {
+          idRef.current = res.cv_id;
+          setCvId(res.cv_id);
+          setParams({ cvId: res.cv_id }, { replace: true });
+        }
+        savedSnapshot.current = snap;
+        conflict.current = false;
+        setSaveError("");
+        setSaveState("saved");
+      } catch (err) {
+        if (err.status === 409) {
+          // Someone saved since we loaded. Stop autosaving until the person decides.
+          conflict.current = true;
+          setSaveState("conflict");
+        } else {
+          failedSnapshot.current = snap;
+          setSaveError(err.message);
+          setSaveState("error");
+        }
+      } finally {
+        inFlight.current = null;
+        if (again.current && !conflict.current) {
+          again.current = false;
+          saveNow();
+        }
+      }
+    })();
+    return inFlight.current;
+  };
+  const saveRef = useRef(saveNow);
+  saveRef.current = saveNow;
+
+  // Autosave: a moment after typing stops. Paused while a conflict waits for a decision,
+  // and after a failed save until the next edit (so a server error isn't retried in a loop).
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || conflict.current) return;
+    if (saveState === "error" && snapshot === failedSnapshot.current) return;
+    const t = setTimeout(() => saveRef.current(), AUTOSAVE_MS);
+    return () => clearTimeout(t);
+  }, [snapshot, dirty, saveState]);
+
+  // Leaving the builder inside the app: save what's pending right away.
+  useEffect(
+    () => () => {
+      // (React's dev mode also fakes an unmount right after mounting; `loaded` keeps that from saving.)
+      if (loaded.current && latest.current.snapshot !== savedSnapshot.current && !conflict.current) saveRef.current();
+    },
+    []
+  );
+
+  // Closing the tab with edits not yet saved: ask first.
+  useEffect(() => {
+    if (!dirty && saveState !== "saving") return;
     const onBeforeUnload = (e) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
+  }, [dirty, saveState]);
+
+  // Ctrl/Cmd + S saves now instead of opening the browser's "Save page" dialog.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!conflict.current) saveRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const loadLatest = async () => {
+    try {
+      applyServer(await api(`/api/cv/${idRef.current}`, { token }));
+      conflict.current = false;
+      setSaveState("saved");
+      toast.success("Loaded the latest version");
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const keepMine = async () => {
+    conflict.current = false;
+    await saveNow({ force: true });
+  };
 
   const setInfo = (field, value) => setCv((c) => ({ ...c, personal_info: { ...c.personal_info, [field]: value } }));
   const setList = (key, list) => setCv((c) => ({ ...c, [key]: list }));
@@ -215,31 +336,7 @@ export default function CVBuilder() {
   const addItem = (key) => setCv((c) => ({ ...c, [key]: [...c[key], { ...NEW_ITEM[key] }] }));
   const removeItem = (key, i) => setCv((c) => ({ ...c, [key]: c[key].filter((_, j) => j !== i) }));
 
-  const name = cvName.trim() || cv.personal_info.full_name.trim() || "My CV";
-
-  /** Saves the current state and returns the CV id. */
-  const save = async ({ quiet = false } = {}) => {
-    setSaving(true);
-    try {
-      const body = { template_id: templateId, cv_data: cv, cv_name: name };
-      const res = cvId
-        ? await api(`/api/cv/${cvId}`, { method: "PUT", body, token })
-        : await api("/api/cv/", { method: "POST", body, token });
-      if (!cvId) {
-        setCvId(res.cv_id);
-        setParams({ cvId: res.cv_id }, { replace: true });
-      }
-      if (!cvName.trim()) setCvName(name);
-      savedSnapshot.current = JSON.stringify({ cv, cvName: cvName.trim() ? cvName : name, templateId });
-      if (!quiet) toast.success("CV saved");
-      return res.cv_id;
-    } catch (err) {
-      toast.error(`Couldn't save: ${err.message}`);
-      return null;
-    } finally {
-      setSaving(false);
-    }
-  };
+  const name = nameOf(cv, cvName);
 
   const download = async () => {
     if (!cv.personal_info.full_name.trim()) {
@@ -248,18 +345,8 @@ export default function CVBuilder() {
     }
     setDownloading(true);
     try {
-      // Always save first, so the PDF matches what's on screen.
-      const id = dirty || !cvId ? await save({ quiet: true }) : cvId;
-      if (!id) return;
-      const blob = await api(`/api/cv/${id}/pdf`, { token, as: "blob", timeout: 60000 });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${name.replace(/[^\w\- ]+/g, "").replace(/\s+/g, "_") || "CV"}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      // Printed from exactly what's on screen, saved or not.
+      await downloadCvPdf({ cv, layout, name, token });
       toast.success("PDF downloaded");
     } catch (err) {
       toast.error(`Couldn't create the PDF: ${err.message}`);
@@ -268,33 +355,56 @@ export default function CVBuilder() {
     }
   };
 
+  const status =
+    saveState === "conflict"
+      ? { text: "Not saved", tone: "warn" }
+      : saveState === "error"
+        ? { text: "Couldn't save", tone: "warn" }
+        : saveState === "saving"
+          ? { text: "Saving…", tone: "" }
+          : dirty
+            ? { text: "Unsaved changes", tone: "" }
+            : cvId
+              ? { text: "All changes saved", tone: "ok" }
+              : { text: "", tone: "" };
+
   const actions = (
     <>
-      <span className="save-state" aria-live="polite">
-        {saving ? "Saving" : dirty ? "Unsaved changes" : cvId ? "Saved" : ""}
+      <span className={`save-state${status.tone ? ` is-${status.tone}` : ""}`} aria-live="polite">
+        {status.text}
+        {saveState === "error" && (
+          <button type="button" className="link-btn" onClick={() => saveNow()}>
+            Retry
+          </button>
+        )}
       </span>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => save()} disabled={saving || loading || (!dirty && !!cvId)}>
-        Save
-      </button>
       <button type="button" className="btn btn-primary btn-sm" onClick={download} disabled={downloading || loading}>
         {downloading ? <span className="spinner" aria-label="Preparing PDF" /> : "Download PDF"}
       </button>
     </>
   );
 
-  if (loading) {
+  if (loading || loadError) {
     return (
       <AppShell title="CV builder">
-        <div className="route-loading">
-          <span className="spinner" />
-        </div>
+        {loadError ? (
+          <div className="panel empty">
+            <h3>This CV couldn&apos;t be opened</h3>
+            <p>{loadError}</p>
+            <Link to="/dashboard" className="btn btn-secondary">
+              Back to overview
+            </Link>
+          </div>
+        ) : (
+          <div className="route-loading">
+            <span className="spinner" />
+          </div>
+        )}
       </AppShell>
     );
   }
 
   const p = cv.personal_info;
-  const tpl = templates.find((t) => t.template_id === templateId);
-  const layout = layoutFor(tpl?.category || tpl?.name || "");
 
   return (
     <AppShell title={name} actions={actions} wide>
@@ -309,6 +419,30 @@ export default function CVBuilder() {
             </button>
           </div>
 
+          {saveState === "conflict" && (
+            <div className="notice notice-error ed-conflict" role="alert">
+              <div>
+                <p>
+                  <strong>This CV was changed somewhere else</strong>, in another tab or on another device, after you
+                  opened it. Your latest edits here aren&apos;t saved yet.
+                </p>
+                <div className="ed-conflict-actions">
+                  <button type="button" className="btn btn-primary btn-sm" onClick={keepMine}>
+                    Keep my version
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={loadLatest}>
+                    Load the other version
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          {saveState === "error" && saveError && (
+            <p className="notice notice-error" role="alert">
+              Couldn&apos;t save: {saveError}
+            </p>
+          )}
+
           <section className="ed-section">
             <h3 className="ed-title">CV settings</h3>
             <div className="ed-fields">
@@ -317,10 +451,10 @@ export default function CVBuilder() {
                 <label className="field-label" htmlFor="tpl-select">
                   Template
                 </label>
-                <select id="tpl-select" className="select" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
-                  {templates.map((t) => (
-                    <option key={t.template_id} value={t.template_id}>
-                      {t.name}
+                <select id="tpl-select" className="select" value={layout} onChange={(e) => setLayout(e.target.value)}>
+                  {LAYOUTS.map((l) => (
+                    <option key={l.key} value={l.key}>
+                      {l.name}: {l.use}
                     </option>
                   ))}
                 </select>
@@ -457,10 +591,13 @@ export default function CVBuilder() {
 
         <aside className="preview" aria-label="Live preview">
           <ChangesPanel cvId={cvId} />
-          <PaperPreview className="pv-paper">
+          <PaperPreview className="pv-paper" paged>
             <CVDocument cv={cv} layout={layout} />
           </PaperPreview>
-          <p className="preview-note">Live preview. The downloaded PDF has the same content; matching this layout exactly comes in Sprint 5.</p>
+          <p className="preview-note">
+            This is your PDF: it&apos;s printed from this same preview. Page breaks are shown where they&apos;ll fall,
+            give or take a line.
+          </p>
         </aside>
       </div>
     </AppShell>

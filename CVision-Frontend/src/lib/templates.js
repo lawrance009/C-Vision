@@ -1,4 +1,8 @@
-/** The four CV layouts CVision can render. The PDF renderer should match these (Sprint 5). */
+/**
+ * The CV layouts, defined in code (docs/decisions/0008-cv-templates-in-code.md).
+ * Each key is drawn by CVDocument.jsx + cv.css, and the PDF is printed from that same markup.
+ * The backend's app/services/layouts.py lists the same keys, to validate saved CVs.
+ */
 export const LAYOUTS = [
   { key: "modern", name: "Modern", use: "Tech and product roles", tags: ["ATS-safe"] },
   { key: "classic", name: "Classic", use: "Law, finance, public sector", tags: ["ATS-safe", "Simple"] },
@@ -8,13 +12,11 @@ export const LAYOUTS = [
 
 export const LAYOUT_FILTERS = ["All", "ATS-safe", "Two-column", "Simple"];
 
-/** Map a template's category or name from the database to one of the layouts. */
-export function layoutFor(category = "") {
-  const c = category.toLowerCase();
-  if (c.includes("classic") || c.includes("executive")) return "classic";
-  if (c.includes("creative") || c.includes("minimal") || c.includes("swiss")) return "swiss";
-  if (c.includes("compact") || c.includes("two") || c.includes("sidebar")) return "sidebar";
-  return "modern";
+export const DEFAULT_LAYOUT = "modern";
+
+/** A known layout key, or the default. */
+export function layoutKey(key) {
+  return LAYOUTS.some((l) => l.key === key) ? key : DEFAULT_LAYOUT;
 }
 
 /** A fictional person, used to show what each layout looks like when filled in. */

@@ -78,7 +78,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 
 # Import routers
-from app.routers import auth, templates, cv_builder, analysis
+from app.routers import auth, cv_builder, analysis
 
 @app.get("/")
 async def root():
@@ -99,7 +99,6 @@ async def health_check():
 
 # Include routers
 app.include_router(auth.router, prefix="/api/auth", tags=["authentication"])
-app.include_router(templates.router, prefix="/api/templates", tags=["templates"])
 app.include_router(cv_builder.router, prefix="/api/cv", tags=["cv-builder"])
 app.include_router(analysis.router, prefix="/api/analysis", tags=["analysis"])
 

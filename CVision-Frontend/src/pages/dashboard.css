@@ -368,36 +368,86 @@
   font-size: 24px;
 }
 
-.page-del {
+/* ⋯ menu on a saved CV */
+.page-menu {
   position: absolute;
   top: 8px;
   right: 8px;
+  z-index: 2;
+}
+
+.page-menu-btn {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 0;
   border-radius: 10px;
   background: var(--paper);
   box-shadow: var(--shadow-pop);
   color: var(--ink-2);
-  font-size: 16px;
-  cursor: pointer;
+  font-size: 18px;
   opacity: 0;
   transition: opacity var(--dur) var(--ease-out), color var(--dur);
 }
 
-.page:hover .page-del,
-.page-del:focus-visible {
+.page:hover .page-menu-btn,
+.page-menu-btn:focus-visible,
+.page-menu[data-open="true"] .page-menu-btn {
   opacity: 1;
 }
 
-.page-del:hover {
+.page-menu-btn:hover {
+  color: var(--ink);
+}
+
+.page-menu-btn:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+.page-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 176px;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+}
+
+.page-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border-radius: 6px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.page-menu-list button:hover,
+.page-menu-list button:focus-visible {
+  background: var(--desk);
+  color: var(--ink);
+  outline: none;
+}
+
+.page-menu-list .is-danger:hover,
+.page-menu-list .is-danger:focus-visible {
   color: var(--redpen);
 }
 
+.page[aria-busy="true"] .page-paper {
+  opacity: 0.5;
+}
+
 @media (hover: none) {
-  .page-del {
+  .page-menu-btn {
     opacity: 1;
   }
 }

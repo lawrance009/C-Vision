@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { PAGE1_CONTENT, PAGEN_CONTENT } from "../../lib/page";
 import "./cv.css";
 
 const A4_W = 794;
@@ -190,10 +191,23 @@ export function CVDocument({ cv, layout = "modern" }) {
   );
 }
 
-/** Scales an A4 page down to the width of its container, keeping it crisp. */
-export function PaperPreview({ children, className = "", label }) {
+/** Where page 2, 3... begin in the flowing document, using the PDF's page margins. */
+function pageBreaks(contentHeight) {
+  const breaks = [];
+  for (let y = PAGE1_CONTENT; y < contentHeight; y += PAGEN_CONTENT) breaks.push(y);
+  return breaks;
+}
+
+/**
+ * Scales an A4 page down to the width of its container, keeping it crisp.
+ * `paged`: the CV flows past one page (as it will in the PDF) with a marker where each
+ * new page starts, instead of being cut off at the bottom of page 1.
+ */
+export function PaperPreview({ children, className = "", label, paged = false }) {
   const box = useRef(null);
+  const page = useRef(null);
   const [scale, setScale] = useState(0);
+  const [contentH, setContentH] = useState(A4_H);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -205,16 +219,45 @@ export function PaperPreview({ children, className = "", label }) {
     return () => ro.disconnect();
   }, []);
 
+  useLayoutEffect(() => {
+    if (!paged || !page.current) return;
+    const el = page.current;
+    const measure = () => setContentH(el.firstElementChild?.offsetHeight || A4_H);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [paged]);
+
+  const breaks = paged ? pageBreaks(contentH) : [];
+  // One page: exactly A4. More: the full flowing height, plus the bottom padding a page would have.
+  const height = breaks.length ? contentH + 64 : A4_H;
+
   return (
     <div
       ref={box}
-      className={`paper ${className}`}
-      style={{ aspectRatio: `${A4_W} / ${A4_H}` }}
+      className={`paper ${paged ? "paper-paged " : ""}${className}`}
+      style={{ aspectRatio: `${A4_W} / ${height}` }}
       role={label ? "img" : undefined}
       aria-label={label}
     >
-      <div className="paper-page" style={{ width: A4_W, height: A4_H, transform: `scale(${scale})` }} aria-hidden={label ? true : undefined}>
+      <div
+        ref={page}
+        className="paper-page"
+        style={{
+          width: A4_W,
+          height: paged ? "auto" : A4_H,
+          transform: `scale(${scale})`,
+          "--page1-content": `${PAGE1_CONTENT}px`,
+        }}
+        aria-hidden={label ? true : undefined}
+      >
         {children}
+        {breaks.map((y, i) => (
+          <div key={y} className="page-break" style={{ top: y }} aria-hidden="true">
+            <span>Page {i + 2}</span>
+          </div>
+        ))}
       </div>
     </div>
   );

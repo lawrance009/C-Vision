@@ -40,7 +40,7 @@ SPRINT_PLAN.md      Roadmap
 cd CVision-Backend
 pip install -r requirements.txt
 copy .env.example .env    # then fill in the values (SECRET_KEY is required)
-python seed_templates.py  # first run only: adds the CV templates
+python -m playwright install chromium  # first run only: the browser that prints PDFs
 python main.py
 ```
 
