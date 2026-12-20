@@ -45,7 +45,7 @@ export function getGoogleClientId() {
 export async function requestGoogleAccessToken() {
   const clientId = await getGoogleClientId();
   if (!clientId) {
-    throw new Error("Google sign-in isn't set up on this server yet. Use email and password for now.");
+    throw new Error("Google sign-in isn't set up on this server yet. Use an email code for now.");
   }
   await loadScript();
   return new Promise((resolve, reject) => {

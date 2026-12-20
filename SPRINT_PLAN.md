@@ -172,7 +172,7 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 ### Sprint 6: Production-ready
 **Goal:** safe to put in front of strangers.
 
-- [ ] Security: CORS limited to your domain, login rate limiting, password rules, lowercase emails, unique-email index, no raw errors sent to users
+- [ ] Security: CORS limited to your domain, ~~login rate limiting~~ (done, [0007](docs/decisions/0007-passwordless-otp.md)), ~~password rules~~ (no passwords now), lowercase emails, unique-email index, no raw errors sent to users
 - [ ] Upgrade the risky packages (`python-jose` → `PyJWT`, `PyPDF2` → `pypdf`)
 - [ ] Tests for auth, matching rules and the no-made-up-skills check
 - [ ] GitHub Actions: lint + tests on every push
@@ -208,5 +208,6 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 | 6 | 1 | Google sign-in | Own button + token verified by backend | Fits the design, no new packages ([0005](docs/decisions/0005-google-sign-in.md)) |
 | 7 | 2 | AI failure behavior | Error, never fake results | Honesty is the product ([0006](docs/decisions/0006-no-fake-ai-results.md)) |
 | 8 | 2 | Where API code lives | One `src/lib/api.js` client | One place for errors, timeouts, auth |
+| 9 | 4→5 | Sign-in method | Passwordless email codes + Google; 5-min codes, 3 tries, layered rate limits | No passwords to leak or reset ([0007](docs/decisions/0007-passwordless-otp.md)) |
 
 *(Fill in as we go. Every row gets a longer note in `docs/decisions/`.)*

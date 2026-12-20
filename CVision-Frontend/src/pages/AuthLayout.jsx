@@ -1,5 +1,5 @@
 import { AiFillCheckCircle } from "react-icons/ai";
-import { useState } from "react";
+import { FiArrowLeft } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import Logo from "../components/brand/Logo";
 import ThemeToggle from "../components/brand/ThemeToggle";
@@ -15,50 +15,18 @@ export function GoogleButton({ label, onClick, disabled }) {
   );
 }
 
-export function PasswordField({ id, label, value, onChange, autoComplete, hint, invalid }) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="field">
-      <label className="field-label" htmlFor={id}>
-        {label}
-      </label>
-      <div className="password-wrap">
-        <input
-          id={id}
-          className="input"
-          type={show ? "text" : "password"}
-          value={value}
-          onChange={onChange}
-          autoComplete={autoComplete}
-          aria-invalid={invalid || undefined}
-          aria-describedby={hint ? `${id}-hint` : undefined}
-          required
-        />
-        <button
-          type="button"
-          className="password-toggle"
-          onClick={() => setShow((s) => !s)}
-          aria-label={show ? "Hide password" : "Show password"}
-          aria-pressed={show}
-        >
-          {show ? "Hide" : "Show"}
-        </button>
-      </div>
-      {hint && (
-        <p className="field-hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
     <div className="auth">
       <div className="auth-main">
         <header className="auth-top">
-          <Logo />
+          <div className="auth-brand">
+            <Link to="/" className="auth-back" aria-label="Back to the home page" title="Back to the home page">
+              <FiArrowLeft aria-hidden="true" />
+            </Link>
+            <span className="auth-brand-rule" aria-hidden="true" />
+            <Logo />
+          </div>
           <ThemeToggle />
         </header>
         <div className="auth-form-wrap">
@@ -67,9 +35,6 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
           {children}
           {footer && <p className="auth-switch">{footer}</p>}
         </div>
-        <p className="auth-legal">
-          <Link to="/">Back to CVision</Link>
-        </p>
       </div>
 
       <aside className="auth-aside" aria-hidden="true">

@@ -4,7 +4,7 @@ Defines the structure of data stored in MongoDB.
 """
 
 from pydantic import BaseModel, EmailStr, Field
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Literal
 from datetime import datetime
 from enum import Enum
 
@@ -19,17 +19,17 @@ class AnalysisStatus(str, Enum):
 
 # ===== AUTHENTICATION MODELS =====
 
-class UserSignup(BaseModel):
-    """Model for user signup request"""
+class CodeRequest(BaseModel):
+    """Ask for a one-time sign-in code by email. Sign-up also sends the name for the new account."""
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-    full_name: str = Field(min_length=1, max_length=100)
+    purpose: Literal["login", "signup"] = "login"
+    full_name: Optional[str] = Field(default=None, max_length=100)
 
 
-class UserLogin(BaseModel):
-    """Model for user login request"""
+class CodeVerify(BaseModel):
+    """The 6-digit code from the email."""
     email: EmailStr
-    password: str = Field(max_length=128)
+    code: str = Field(pattern=r"^\d{6}$")
 
 
 class GoogleAuthRequest(BaseModel):
@@ -38,7 +38,7 @@ class GoogleAuthRequest(BaseModel):
 
 
 class UserResponse(BaseModel):
-    """Model for user response (without password)"""
+    """The signed-in user, as the frontend sees it"""
     id: str
     email: str
     full_name: str

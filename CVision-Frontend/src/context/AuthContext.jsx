@@ -54,11 +54,13 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const login = (email, password) =>
-    wrap(() => api("/api/auth/login", { method: "POST", body: { email, password } }));
+  // Passwordless: step 1 emails a code (throws ApiError on failure), step 2 trades it for a session.
+  const requestCode = (email, purpose, fullName) =>
+    api("/api/auth/request-code", { method: "POST", body: { email, purpose, full_name: fullName || null } });
 
-  const signup = (email, password, fullName) =>
-    wrap(() => api("/api/auth/signup", { method: "POST", body: { email, password, full_name: fullName } }));
+  const verifyCode = async (email, code) => {
+    startSession(await api("/api/auth/verify-code", { method: "POST", body: { email, code } }));
+  };
 
   const loginWithGoogle = () =>
     wrap(async () => {
@@ -69,8 +71,8 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     token,
-    login,
-    signup,
+    requestCode,
+    verifyCode,
     loginWithGoogle,
     logout: clearSession,
     loading,

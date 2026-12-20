@@ -6,10 +6,12 @@
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 export class ApiError extends Error {
-  constructor(message, status, { network = false } = {}) {
+  constructor(message, status, { network = false, data = null, retryAfter = null } = {}) {
     super(message);
     this.status = status;
     this.network = network;
+    this.data = data; // the full error body, for endpoints that send more than `detail`
+    this.retryAfter = retryAfter; // seconds, from a 429's Retry-After header
   }
 }
 
@@ -21,7 +23,7 @@ function readableDetail(detail, fallback) {
     const first = detail[0];
     const field = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : null;
     const msg = (first.msg || "").replace(/^Value error, /, "");
-    if (field === "password" && /at least/.test(msg)) return "Use a password with at least 8 characters.";
+    if (field === "code") return "Enter the 6-digit code from the email.";
     if (field === "email") return "Enter a valid email address.";
     return field ? `${String(field).replace(/_/g, " ")}: ${msg}` : msg || fallback;
   }
@@ -61,15 +63,16 @@ export async function api(path, { method = "GET", body, form, token, as = "json"
   clearTimeout(timer);
 
   if (!res.ok) {
-    let detail;
+    let data = null;
     try {
-      detail = (await res.json()).detail;
+      data = await res.json();
     } catch {
       /* not JSON */
     }
     const fallback =
       res.status >= 500 ? "Something went wrong on our side. Try again in a moment." : `Request failed (${res.status}).`;
-    throw new ApiError(readableDetail(detail, fallback), res.status);
+    const retryAfter = Number(res.headers.get("Retry-After")) || null;
+    throw new ApiError(readableDetail(data?.detail, fallback), res.status, { data, retryAfter });
   }
 
   if (res.status === 204) return null;

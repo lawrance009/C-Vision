@@ -377,6 +377,31 @@ p {
   color: var(--ink);
 }
 
+.notice-info {
+  border-color: color-mix(in srgb, var(--pencil) 35%, var(--rule));
+  background: var(--pencil-wash);
+  color: var(--ink);
+}
+
+/* A button that reads as an inline text link */
+.link-btn {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--pencil);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* ---------- Spinner ---------- */
 .spinner {
   width: 18px;

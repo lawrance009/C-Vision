@@ -17,6 +17,49 @@
   align-items: center;
 }
 
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+/* Back arrow: sits before the logo, like a breadcrumb back to the site */
+.auth-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: -8px; /* optical: aligns the arrow's stroke with the form's left edge */
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 18px;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.auth-back svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.auth-back:hover {
+  background: var(--desk-2);
+  color: var(--ink);
+}
+
+.auth-back:hover svg {
+  transform: translateX(-2px);
+}
+
+.auth-back:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+.auth-brand-rule {
+  width: 1px;
+  height: 20px;
+  background: var(--rule);
+}
+
 .auth-form-wrap {
   width: 100%;
   max-width: 400px;
@@ -99,29 +142,52 @@
   margin-top: var(--s-2);
 }
 
-.password-wrap {
-  position: relative;
-}
-
-.password-wrap .input {
-  padding-right: 64px;
-}
-
-.password-toggle {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  translate: 0 -50%;
-  padding: 6px 8px;
-  border-radius: 6px;
-  font-size: var(--t-sm);
-  font-weight: 500;
-  color: var(--ink-2);
-}
-
-.password-toggle:hover {
-  background: var(--desk-2);
+/* ---------- Code step ---------- */
+.auth-email {
   color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere; /* wraps the whole address to the next line first; splits it only if it can't fit */
+}
+
+.auth-form-code {
+  margin-top: var(--s-6);
+}
+
+/* One box, not six: paste works, autofill from the email works (autocomplete="one-time-code"),
+   and screen readers hear one field instead of six unlabeled ones. */
+.otp-input {
+  min-height: 60px;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.5em;
+  text-indent: 0.5em; /* balances the trailing letter-spacing so the digits sit centered */
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.otp-input::placeholder {
+  color: var(--ink-3);
+  opacity: 0.45;
+}
+
+.otp-status {
+  font-variant-numeric: tabular-nums;
+}
+
+.otp-status.is-expired {
+  color: var(--redpen);
+}
+
+.otp-resend {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.otp-resend-wait {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .auth-switch {
@@ -130,23 +196,24 @@
   color: var(--ink-2);
 }
 
-.auth-switch a,
-.auth-legal a {
+.auth-switch a {
   color: var(--pencil);
   font-weight: 500;
   text-underline-offset: 3px;
 }
 
-.auth-legal {
-  font-size: var(--t-sm);
-}
-
 /* Right side: the desk photo, tinted into the brand blue (as in the original design) */
 .auth-aside {
-  position: relative;
+  /* Pinned to the screen: when the sign-up form is taller than the window and the page
+     scrolls, the photo and its text stay in view instead of scrolling off with the page. */
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: flex-end;
-  padding: var(--s-8) var(--s-7);
+  padding: var(--s-8) var(--s-7) clamp(var(--s-8), 10vh, var(--s-10));
   overflow: hidden;
   isolation: isolate;
   background: #0b1a3f;
@@ -215,6 +282,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .auth-back svg {
+    transition: none;
+  }
   .auth-photo {
     animation: none;
   }
