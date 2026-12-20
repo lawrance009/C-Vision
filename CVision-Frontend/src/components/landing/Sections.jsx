@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import Logo from "../brand/Logo";
 import HeroLab from "./HeroLab";
-import HeroScan from "./HeroScan";
+import HeroStack, { CtaStack } from "./HeroStack";
 import TemplateShelf from "../cv/TemplateShelf";
 import { LAYOUTS } from "../../lib/templates";
 import { AiFillCheckCircle, AiOutlineCloseCircle, AiOutlineFilePdf, AiOutlineStop } from "react-icons/ai";
@@ -42,7 +42,7 @@ export function Hero() {
               </Link>
             </div>
           </div>
-          <HeroScan />
+          <HeroStack to={links.build} />
         </div>
         <div className="hero-lab" id="try">
           <p className="hero-lab-note">Try it here. Pick a job, or paste your own.</p>
@@ -350,10 +350,7 @@ export function FinalCta() {
             <span className="final-fake">Paste a job description...</span>
             <span className="btn btn-primary">Check my CV</span>
           </Link>
-          <div className="final-sheets" aria-hidden="true">
-            <span />
-            <span />
-          </div>
+          <CtaStack to={links.build} />
         </div>
       </div>
     </section>

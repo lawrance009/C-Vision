@@ -354,6 +354,98 @@
   }
 }
 
+/* Right side of the hero: the four templates as real pages, in two overlapping pairs.
+   Hover fans them out and tilts them right. Cards are 240px wide, A4-shaped. */
+.stack {
+  --card-w: clamp(170px, 17vw, 240px);
+  position: relative;
+  flex: none;
+  width: calc(var(--card-w) * 2.25);
+  height: calc(var(--card-w) * 1.414 + var(--card-w) * 0.55);
+  margin: clamp(28px, 4vw, 56px);
+  margin-bottom: calc(clamp(28px, 4vw, 56px) + 88px);
+  align-self: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+.stack-card {
+  position: absolute;
+  width: var(--card-w);
+  transform: translate(var(--x), var(--y)) rotate(var(--r));
+  transform-origin: 50% 100%;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stack-paper {
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 28px 50px -18px rgba(0, 0, 0, 0.55);
+}
+
+/* Pair 1, left: Modern under Classic */
+.stack-modern  { left: 0;   top: 6%;  --x: 0px;  --y: 0px;  --r: -7deg; }
+.stack-classic { left: 6%;  top: 34%; --x: 0px;  --y: 0px;  --r: -2deg; }
+/* Pair 2, right: Swiss under Sidebar */
+.stack-swiss   { right: 0;  top: 0;   --x: 0px;  --y: 0px;  --r: 7deg; }
+.stack-sidebar { right: 12%; top: 22%; --x: 0px; --y: 0px;  --r: 3deg; }
+
+/* Hover or keyboard focus: the stack fans out to the right, every card tilting right */
+.stack:hover .stack-modern,
+.stack:focus-visible .stack-modern   { --x: -18%; --y: -6%; --r: -3deg; }
+.stack:hover .stack-classic,
+.stack:focus-visible .stack-classic  { --x: -4%;  --y: 2%;  --r: 4deg; }
+.stack:hover .stack-swiss,
+.stack:focus-visible .stack-swiss    { --x: 12%;  --y: -8%; --r: 12deg; }
+.stack:hover .stack-sidebar,
+.stack:focus-visible .stack-sidebar  { --x: 14%;  --y: 4%;  --r: 10deg; }
+
+/* Staggered, so the fan opens card by card */
+.stack-classic { transition-delay: 0.03s; }
+.stack-sidebar { transition-delay: 0.06s; }
+.stack-swiss   { transition-delay: 0.09s; }
+
+.stack-name {
+  position: absolute;
+  left: 50%;
+  bottom: -30px;
+  translate: -50% 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(10, 24, 64, 0.6);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.stack:hover .stack-name,
+.stack:focus-visible .stack-name {
+  opacity: 1;
+  transition-delay: 0.25s;
+}
+
+.stack:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 12px;
+  border-radius: 12px;
+}
+
+@media (max-width: 999px) {
+  .stack {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stack-card,
+  .stack-name {
+    transition: none;
+  }
+}
+
 @media (min-width: 1000px) {
   .hero-photo {
     justify-content: space-between;
@@ -1369,30 +1461,73 @@
   color: #fff;
 }
 
-/* Two faint CV sheets in the corner, for texture */
-.final-sheets span {
+/* The four templates rise out of the bottom edge of the panel.
+   The row sits flush on the edge (negative margin = the panel's padding) and the
+   panel's overflow: hidden cuts the pages off, so they look like they come from under it. */
+.final-panel {
+  --pad: clamp(var(--s-6), 6vw, var(--s-9));
+  padding-bottom: 0;
+}
+
+.cta-stack {
+  position: relative;
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(100%, 760px);
+  aspect-ratio: 760 / 240;
+  margin-top: var(--s-4);
+  color: inherit;
+  text-decoration: none;
+}
+
+.cta-card {
   position: absolute;
-  z-index: -1;
-  width: 220px;
-  height: 290px;
-  border-radius: 4px;
-  background:
-    repeating-linear-gradient(rgba(255, 255, 255, 0.28) 0 3px, transparent 3px 16px) 28px 60px / 150px 180px no-repeat,
-    linear-gradient(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4)) 28px 30px / 110px 10px no-repeat,
-    rgba(255, 255, 255, 0.1);
+  top: 10%;
+  width: 30%;
+  transform: translateY(var(--y)) rotate(var(--r));
+  transform-origin: 50% 100%;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.final-sheets span:first-child {
-  right: -40px;
-  top: -70px;
-  transform: rotate(10deg);
+/* Resting places. Modern under Classic, Swiss under Sidebar, as in the hero. */
+.cta-modern  { left: 0;     z-index: 1; --y: 8%; --r: -8deg; }
+.cta-classic { left: 23.3%; z-index: 3; --y: 0%; --r: -3deg; }
+.cta-sidebar { left: 46.6%; z-index: 4; --y: 2%; --r: 3deg; }
+.cta-swiss   { left: 70%;   z-index: 2; --y: 9%; --r: 8deg; }
+
+/* Before the panel is seen: all four wait below the edge, upright */
+.cta-stack[data-phase="waiting"] .cta-card {
+  transform: translateY(115%) rotate(0deg);
 }
 
-.final-sheets span:last-child {
-  right: 150px;
-  top: -120px;
-  transform: rotate(-6deg);
-  opacity: 0.6;
+/* Rising: a slower, staggered slide up */
+.cta-stack[data-phase="rising"] .cta-card {
+  transition-duration: 1s;
+}
+.cta-stack[data-phase="rising"] .cta-classic { transition-delay: 0.12s; }
+.cta-stack[data-phase="rising"] .cta-sidebar { transition-delay: 0.24s; }
+.cta-stack[data-phase="rising"] .cta-swiss   { transition-delay: 0.36s; }
+
+/* Landed: hover or keyboard focus fans them out and tilts them right */
+.cta-stack[data-phase="landed"]:hover .cta-modern,
+.cta-stack[data-phase="landed"]:focus-visible .cta-modern  { --y: -2%;  --r: -4deg; }
+.cta-stack[data-phase="landed"]:hover .cta-classic,
+.cta-stack[data-phase="landed"]:focus-visible .cta-classic { --y: -10%; --r: 2deg; }
+.cta-stack[data-phase="landed"]:hover .cta-sidebar,
+.cta-stack[data-phase="landed"]:focus-visible .cta-sidebar { --y: -12%; --r: 7deg; }
+.cta-stack[data-phase="landed"]:hover .cta-swiss,
+.cta-stack[data-phase="landed"]:focus-visible .cta-swiss   { --y: -4%;  --r: 13deg; }
+
+.cta-stack:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 6px;
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta-card {
+    transition: none;
+  }
 }
 
 @media (max-width: 900px) {
