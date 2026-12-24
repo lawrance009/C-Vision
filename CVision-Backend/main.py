@@ -12,7 +12,9 @@ import uuid
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pymongo.errors import ConnectionFailure
 
+from app.config import allowed_origins
 from app.logging_setup import request_id, setup_logging
 
 # Load environment variables
@@ -25,18 +27,6 @@ app = FastAPI(
     title="CVision API",
     description="AI-Powered Resume Analyzer and Builder",
     version="1.0.0"
-)
-
-# Configure CORS (Cross-Origin Resource Sharing)
-# This allows our React frontend to communicate with the backend
-# For development, we allow all origins - change this in production!
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins for development
-    allow_credentials=False,  # Set to False when using allow_origins=["*"]
-    allow_methods=["*"],  # Allow all methods
-    allow_headers=["*"],  # Allow all headers
-    expose_headers=["*"],  # Expose all headers
 )
 
 from fastapi import Request
@@ -70,11 +60,36 @@ async def request_context(request: Request, call_next):
     return response
 
 
+# CORS: which websites may call this API from a browser.
+# Added after the middleware above on purpose: the last one added is the outermost, so
+# even a crash reply (500) gets the CORS header. Without it the browser hides the reply
+# and the page wrongly says "check your connection".
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins(),
+    allow_credentials=False,  # we send a Bearer token, not cookies
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["Content-Disposition", "Retry-After", "X-Request-ID"],
+)
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
     """Same 422 shape as FastAPI's default, minus the submitted values (they can include passwords)."""
     errors = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
     return JSONResponse(status_code=422, content={"detail": errors})
+
+
+@app.exception_handler(ConnectionFailure)
+async def database_down_handler(request: Request, exc: ConnectionFailure):
+    """The database can't be reached: say so plainly instead of a generic crash."""
+    log.error("db.unreachable", extra={"ctx": {"path": request.url.path, "error": str(exc)[:200]}})
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "CVision can't reach its database right now. Try again in a minute."},
+        headers={"Retry-After": "60"},
+    )
 
 
 # Import routers
