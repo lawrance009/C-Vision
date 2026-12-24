@@ -3,7 +3,7 @@ Resume Parser Service
 Extracts text from PDF and DOCX resume files.
 """
 
-import PyPDF2
+from pypdf import PdfReader
 from docx import Document
 from io import BytesIO
 from typing import Union
@@ -21,7 +21,7 @@ def extract_text_from_pdf(file_content: bytes) -> str:
     """
     try:
         pdf_file = BytesIO(file_content)
-        pdf_reader = PyPDF2.PdfReader(pdf_file)
+        pdf_reader = PdfReader(pdf_file)
         
         text = ""
         for page in pdf_reader.pages:

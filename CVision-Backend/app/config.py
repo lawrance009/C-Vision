@@ -22,3 +22,8 @@ def allowed_origins() -> list[str]:
     if is_production():
         raise RuntimeError("FRONTEND_ORIGINS is not set. Add your frontend address, e.g. https://cvision.app")
     return DEV_ORIGINS
+
+
+def trusted_proxy_hops() -> int:
+    """How many of our own proxies sit in front of the app (0 when run directly)."""
+    return max(0, int(os.getenv("TRUSTED_PROXY_HOPS", "0") or 0))

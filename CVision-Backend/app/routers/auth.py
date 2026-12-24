@@ -20,8 +20,10 @@ from bson.errors import InvalidId
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pymongo.errors import DuplicateKeyError, OperationFailure
 
 from app.auth import create_access_token, decode_access_token
+from app.config import trusted_proxy_hops
 from app.database import get_database
 from app.models import CodeRequest, CodeVerify, GoogleAuthRequest, TokenResponse, UserResponse
 from app.services import otp, rate_limit
@@ -45,13 +47,46 @@ VERIFY_PER_IP = Limit("otp-verify-ip", hits=30, seconds=10 * 60)
 GOOGLE_PER_IP = Limit("google-ip", hits=30, seconds=10 * 60)
 
 
+_users_index_ready = False
+
+
 def _users():
-    return get_database()["users"]
+    """The users collection. The unique index makes the database itself refuse a second account per email."""
+    global _users_index_ready
+    users = get_database()["users"]
+    if not _users_index_ready:
+        try:
+            users.create_index("email", unique=True)
+        except OperationFailure as e:
+            # Old duplicate accounts block the index. Sign-in still works; merge them, then restart.
+            log.error("auth.email_index_failed", extra={"ctx": {"code": e.code}})
+        _users_index_ready = True
+    return users
+
+
+def _insert_user(doc: dict) -> dict:
+    """Create the account, or return the existing one if a parallel request just created it."""
+    try:
+        doc["_id"] = _users().insert_one(doc).inserted_id
+        return doc
+    except DuplicateKeyError:
+        existing = _find_user_by_email(doc["email"])
+        if existing is None:
+            raise
+        return existing
 
 
 def _client_ip(request: Request) -> str:
-    # NOTE (Sprint 6): behind a proxy or load balancer every request comes from the proxy's IP.
-    # Then read X-Forwarded-For, but only the hop our own proxy added: clients can fake the header.
+    """
+    The caller's IP, for rate limits. Behind a proxy every request seems to come from the proxy,
+    so set TRUSTED_PROXY_HOPS to the number of our own proxies in front of the app. We count that
+    many entries from the END of X-Forwarded-For: earlier ones are written by the client and can be faked.
+    """
+    hops = trusted_proxy_hops()
+    if hops:
+        chain = [ip.strip() for ip in ",".join(request.headers.getlist("x-forwarded-for")).split(",") if ip.strip()]
+        if len(chain) >= hops:
+            return chain[-hops]
     return request.client.host if request.client else "unknown"
 
 
@@ -206,7 +241,7 @@ def verify_code(body: CodeVerify, request: Request):
             "created_at": now,
             "updated_at": now,
         }
-        user["_id"] = users.insert_one(user).inserted_id
+        user = _insert_user(user)
         log.info("auth.signup", extra={"ctx": {"method": "email"}})
     else:
         # Proving you can read the inbox verifies the email, for old accounts too.
@@ -252,8 +287,7 @@ def google_sign_in(body: GoogleAuthRequest, request: Request):
         "created_at": now,
         "updated_at": now,
     }
-    user_doc["_id"] = users.insert_one(user_doc).inserted_id
-    return _token_response(user_doc)
+    return _token_response(_insert_user(user_doc))
 
 
 # ===== CURRENT USER =====

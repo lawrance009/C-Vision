@@ -19,6 +19,7 @@ from app.services.learning import LearnPlan, keep_asked, progress
 from app.services.layouts import DEFAULT_LAYOUT, LAYOUT_KEYS
 from app.models import CVData
 from bson import ObjectId
+from pymongo.errors import ConnectionFailure
 from datetime import datetime
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ValidationError
@@ -131,8 +132,8 @@ async def upload_resume(
             "message": "Resume uploaded successfully"
         }
         
-    except HTTPException:
-        raise
+    except (HTTPException, ConnectionFailure):
+        raise  # a database outage isn't a bad file: main.py answers it
     except Exception as e:
         log.warning("resume.parse_failed", extra={"ctx": {"file_type": file_ext, "error": type(e).__name__}})
         raise HTTPException(

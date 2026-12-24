@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(not HAVE_CHROMIUM, reason="Chromium for Playwrig
 
 
 def pdf_text(pdf: bytes) -> str:
-    from PyPDF2 import PdfReader
+    from pypdf import PdfReader
 
     return "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages)
 
@@ -36,7 +36,7 @@ def test_prints_real_selectable_text_including_angle_brackets():
 
 def test_long_cvs_flow_onto_more_pages():
     html = "<html><body>" + "".join(f"<p>Line {i}</p>" for i in range(200)) + "</body></html>"
-    from PyPDF2 import PdfReader
+    from pypdf import PdfReader
 
     assert len(PdfReader(io.BytesIO(pdf_render.html_to_pdf(html))).pages) > 1
 

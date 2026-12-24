@@ -174,13 +174,14 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 ### Sprint 6: Production-ready
 **Goal:** safe to put in front of strangers.
 
-- [ ] Security: CORS limited to your domain, ~~login rate limiting~~ (done, [0007](docs/decisions/0007-passwordless-otp.md)), ~~password rules~~ (no passwords now), lowercase emails, unique-email index, no raw errors sent to users
-- [ ] Upgrade the risky packages (`python-jose` → `PyJWT`, `PyPDF2` → `pypdf`)
-- [ ] Tests for auth, matching rules and the no-made-up-skills check
-- [ ] GitHub Actions: lint + tests on every push
+- [x] Security: CORS limited to your domain, ~~login rate limiting~~ (done, [0007](docs/decisions/0007-passwordless-otp.md)), ~~password rules~~ (no passwords now), lowercase emails, unique-email index, no raw errors sent to users
+- [x] Upgrade the risky packages (`python-jose` → `PyJWT`, `PyPDF2` → `pypdf`)
+- [x] Tests for auth, matching rules and the no-made-up-skills check
+- [x] GitHub Actions: lint + tests on every push (`.github/workflows/ci.yml`; first run still to be checked)
 - [ ] Deploy: frontend host, backend host, MongoDB Atlas, environment secrets
 - [ ] Privacy: CVs are personal data. Add "delete my data", a retention policy and a privacy page.
 - [ ] Error monitoring and a monthly cap on AI spend
+- [x] Explainable results: why this verdict, the score math, what would change it ([0011](docs/decisions/0011-explainable-results.md))
 
 **Architect's corner**
 - Where do you host? (Free tiers against cold starts against cost.)

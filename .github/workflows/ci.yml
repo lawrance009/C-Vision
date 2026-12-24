@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, sprint-1-2-redesign]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: CVision-Backend
+    env:
+      # Throwaway values: tests use a fake database and never call the AI.
+      SECRET_KEY: ci-only-not-a-real-secret-0123456789abcdef
+      OPENAI_API_KEY: ci-not-a-real-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: CVision-Backend/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest tests -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: CVision-Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: CVision-Frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

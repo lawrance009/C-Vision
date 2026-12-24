@@ -19,7 +19,7 @@ It also includes a **CV builder** with templates and PDF export.
 | Backend | Python, FastAPI, Uvicorn |
 | Database | MongoDB (local or Atlas) |
 | AI | OpenAI API |
-| PDF | ReportLab (generate), PyPDF2 / python-docx (read) |
+| PDF | Headless Chromium via Playwright (generate), pypdf / python-docx (read) |
 
 ## Project layout
 

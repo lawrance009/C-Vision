@@ -14,6 +14,8 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 
+from app.config import is_production
+
 log = logging.getLogger("cvision.mail")
 
 
@@ -25,10 +27,6 @@ def _settings():
         "password": os.getenv("SMTP_PASSWORD", ""),
         "sender": os.getenv("MAIL_FROM", "").strip() or os.getenv("SMTP_USER", "").strip(),
     }
-
-
-def is_production() -> bool:
-    return os.getenv("APP_ENV", "development").lower() == "production"
 
 
 def send_email(to: str, subject: str, text: str) -> None:
