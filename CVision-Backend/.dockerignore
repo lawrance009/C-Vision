@@ -1,0 +1,6 @@
+# Only what the image needs. .env must never end up inside it.
+*
+!requirements.txt
+!main.py
+!app
+**/__pycache__

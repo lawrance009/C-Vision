@@ -1,0 +1,45 @@
+# Render Blueprint: the backend. Steps are in docs/DEPLOY.md
+services:
+  - type: web
+    name: cvision-api
+    runtime: docker
+    rootDir: CVision-Backend
+    # Pick the region closest to the MongoDB Atlas cluster. It can't be changed later.
+    region: frankfurt
+    # Paid on purpose: free services can't send email over SMTP, so no sign-in codes.
+    plan: 0.5c-512mb
+    branch: main
+    # Deploy only when the GitHub checks pass.
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PDF_CONCURRENCY
+        value: "1"
+      # Starting guess. Check it after the first deploy: docs/DEPLOY.md step 6.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: AI_MONTHLY_BUDGET_USD
+        value: "10"
+      - key: DATABASE_NAME
+        value: cvision_db
+      - key: SMTP_PORT
+        value: "587"
+      - key: SECRET_KEY
+        generateValue: true
+      # Asked for in the Render dashboard, never written here.
+      - key: MONGODB_URI
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGINS
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false

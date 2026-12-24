@@ -56,6 +56,10 @@ npm run dev
 
 The app runs at http://localhost:5173. To point it at a different backend, set `VITE_API_URL`.
 
+## Put it online
+
+Follow [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Security notes
 
 - `.env` holds your secrets and is git-ignored. Never commit it.
