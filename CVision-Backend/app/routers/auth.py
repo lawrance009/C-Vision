@@ -27,6 +27,7 @@ from app.config import trusted_proxy_hops
 from app.database import get_database
 from app.models import CodeRequest, CodeVerify, GoogleAuthRequest, TokenResponse, UserResponse
 from app.services import otp, rate_limit
+from app.services.account import delete_account
 from app.services.google_auth import GoogleAuthError, google_client_id, verify_google_access_token
 from app.services.mailer import send_email
 from app.services.rate_limit import Limit, RateLimited
@@ -76,17 +77,24 @@ def _insert_user(doc: dict) -> dict:
         return existing
 
 
+_chain_logged = False
+
+
 def _client_ip(request: Request) -> str:
     """
     The caller's IP, for rate limits. Behind a proxy every request seems to come from the proxy,
     so set TRUSTED_PROXY_HOPS to the number of our own proxies in front of the app. We count that
     many entries from the END of X-Forwarded-For: earlier ones are written by the client and can be faked.
     """
+    global _chain_logged
     hops = trusted_proxy_hops()
-    if hops:
-        chain = [ip.strip() for ip in ",".join(request.headers.getlist("x-forwarded-for")).split(",") if ip.strip()]
-        if len(chain) >= hops:
-            return chain[-hops]
+    chain = [ip.strip() for ip in ",".join(request.headers.getlist("x-forwarded-for")).split(",") if ip.strip()]
+    if chain and not _chain_logged:
+        # How many entries a normal visitor arrives with, which is what the setting should be. No addresses.
+        log.info("auth.proxy_chain", extra={"ctx": {"entries": len(chain), "trusted_proxy_hops": hops}})
+        _chain_logged = True
+    if hops and len(chain) >= hops:
+        return chain[-hops]
     return request.client.host if request.client else "unknown"
 
 
@@ -319,3 +327,9 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: dict = Depends(get_current_user)):
     return UserResponse(**current_user)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_me(current_user: dict = Depends(get_current_user)):
+    """Delete the signed-in person's account and everything stored for it. This can't be undone."""
+    delete_account(current_user["id"], current_user["email"])

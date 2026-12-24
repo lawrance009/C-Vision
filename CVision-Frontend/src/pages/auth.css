@@ -202,6 +202,17 @@
   text-underline-offset: 3px;
 }
 
+.auth-privacy {
+  margin-top: var(--s-4);
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+
+.auth-privacy a {
+  color: var(--pencil);
+  text-underline-offset: 3px;
+}
+
 /* Right side: the desk photo, tinted into the brand blue (as in the original design) */
 .auth-aside {
   /* Pinned to the screen: when the sign-up form is taller than the window and the page

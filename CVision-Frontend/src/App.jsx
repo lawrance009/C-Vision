@@ -13,6 +13,8 @@ import Jobs from "./pages/Jobs";
 import TemplateSelection from "./pages/TemplateSelection";
 import CVBuilder from "./pages/CVBuilder";
 import AnalyzeCV from "./pages/AnalyzeCV";
+import Account from "./pages/Account";
+import Privacy from "./pages/Privacy";
 
 /** A short cross-fade between pages, so navigation never jumps. */
 function Page({ children }) {
@@ -50,12 +52,14 @@ function AnimatedRoutes() {
         <Route path="/" element={<Page><Landing /></Page>} />
         <Route path="/login" element={<Page><Login /></Page>} />
         <Route path="/signup" element={<Page><Signup /></Page>} />
+        <Route path="/privacy" element={<Page><Privacy /></Page>} />
         <Route path="/dashboard" element={guarded(<Dashboard />)} />
         <Route path="/build" element={<Navigate to="/templates" replace />} />
         <Route path="/templates" element={guarded(<TemplateSelection />)} />
         <Route path="/build/:layout" element={guarded(<CVBuilder />)} />
         <Route path="/analyze" element={guarded(<AnalyzeCV />)} />
         <Route path="/jobs" element={guarded(<Jobs />)} />
+        <Route path="/account" element={guarded(<Account />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AnimatePresence>

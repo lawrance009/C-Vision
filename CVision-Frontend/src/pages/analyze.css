@@ -50,6 +50,11 @@
   color: var(--ink-3);
 }
 
+.check-privacy a {
+  color: var(--pencil);
+  text-underline-offset: 3px;
+}
+
 .check-error {
   margin-top: var(--s-5);
 }

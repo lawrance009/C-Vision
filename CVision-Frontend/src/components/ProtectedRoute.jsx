@@ -17,6 +17,10 @@ export default function ProtectedRoute({ children }) {
     );
   }
 
+  // Logging out moves to the home page, but this page stays mounted while it fades out.
+  // By then the address has changed, so it must not send people to the login page instead.
+  if (!isAuthenticated && window.location.pathname !== location.pathname) return null;
+
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }

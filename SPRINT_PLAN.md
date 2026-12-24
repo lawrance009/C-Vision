@@ -177,10 +177,11 @@ What's there now and has to go: the dark navy + cyan glassmorphism, blur everywh
 - [x] Security: CORS limited to your domain, ~~login rate limiting~~ (done, [0007](docs/decisions/0007-passwordless-otp.md)), ~~password rules~~ (no passwords now), lowercase emails, unique-email index, no raw errors sent to users
 - [x] Upgrade the risky packages (`python-jose` → `PyJWT`, `PyPDF2` → `pypdf`)
 - [x] Tests for auth, matching rules and the no-made-up-skills check
-- [x] GitHub Actions: lint + tests on every push (`.github/workflows/ci.yml`; first run still to be checked)
-- [ ] Deploy: frontend host, backend host, MongoDB Atlas, environment secrets
-- [ ] Privacy: CVs are personal data. Add "delete my data", a retention policy and a privacy page.
-- [ ] Error monitoring and a monthly cap on AI spend
+- [x] GitHub Actions: lint + tests on every push (`.github/workflows/ci.yml`; first green run on GitHub still to come)
+- [ ] Deploy: frontend host, backend host, MongoDB Atlas, environment secrets (setup is ready: [DEPLOY.md](docs/DEPLOY.md); the accounts and secrets are still to do)
+- [x] Privacy: CVs are personal data. "Delete my data", a retention policy and a privacy page ([0012](docs/decisions/0012-delete-my-data.md))
+- [x] Error monitoring (on once `SENTRY_DSN` is set) and a monthly cap on AI spend ([0013](docs/decisions/0013-ai-budget-and-model.md))
+- [ ] Test the new AI model (`gpt-6-luna`) with a real key: `gpt-4o-mini` stops on 14 January 2027
 - [x] Explainable results: why this verdict, the score math, what would change it ([0011](docs/decisions/0011-explainable-results.md))
 
 **Architect's corner**

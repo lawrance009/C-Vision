@@ -68,6 +68,9 @@ export function AuthProvider({ children }) {
       return api("/api/auth/google", { method: "POST", body: { access_token: accessToken } });
     });
 
+  // Throws ApiError on failure: the account still exists. On success, call logout().
+  const deleteAccount = () => api("/api/auth/me", { method: "DELETE", token, timeout: 30000 });
+
   const value = {
     user,
     token,
@@ -75,6 +78,7 @@ export function AuthProvider({ children }) {
     verifyCode,
     loginWithGoogle,
     logout: clearSession,
+    deleteAccount,
     loading,
     isAuthenticated: !!user && !!token,
   };

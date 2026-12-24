@@ -9,6 +9,7 @@
  *   429 (Retry-After)                  say how long to wait
  */
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout, { GoogleButton } from "./AuthLayout";
 
@@ -261,6 +262,12 @@ export default function EmailCodeAuth({ purpose, title, subtitle, footer, google
           {busy === "send" ? <span className="spinner" aria-label="Sending code" /> : "Email me a code"}
         </button>
       </form>
+
+      {isSignup && (
+        <p className="auth-privacy">
+          We store the text of your CV and send it to OpenAI to run your checks. <Link to="/privacy">Privacy</Link>
+        </p>
+      )}
     </AuthLayout>
   );
 }

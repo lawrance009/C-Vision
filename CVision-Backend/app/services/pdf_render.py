@@ -19,6 +19,7 @@ work however the server was started.
 
 import asyncio
 import logging
+import os
 import sys
 import threading
 from urllib.parse import urlparse
@@ -26,7 +27,7 @@ from urllib.parse import urlparse
 log = logging.getLogger("cvision.pdf")
 
 MAX_HTML_BYTES = 1_500_000
-MAX_CONCURRENT = 2
+MAX_CONCURRENT = int(os.getenv("PDF_CONCURRENCY") or 2)  # use 1 on a server with 512 MB
 RENDER_TIMEOUT_MS = 20_000
 ALLOWED_HOSTS = {"fonts.googleapis.com", "fonts.gstatic.com"}
 

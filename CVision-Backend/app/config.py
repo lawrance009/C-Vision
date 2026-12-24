@@ -24,6 +24,16 @@ def allowed_origins() -> list[str]:
     return DEV_ORIGINS
 
 
+def check_production() -> None:
+    """Refuse to start half-configured. Better a failed deploy than a live site that can't send sign-in codes."""
+    if not is_production():
+        return
+    needed = ("MONGODB_URI", "OPENAI_API_KEY", "SMTP_HOST", "MAIL_FROM", "FRONTEND_ORIGINS")
+    missing = [name for name in needed if not os.getenv(name, "").strip()]
+    if missing:
+        raise RuntimeError(f"Missing production settings: {', '.join(missing)}. See docs/DEPLOY.md")
+
+
 def trusted_proxy_hops() -> int:
     """How many of our own proxies sit in front of the app (0 when run directly)."""
     return max(0, int(os.getenv("TRUSTED_PROXY_HOPS", "0") or 0))

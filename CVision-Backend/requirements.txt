@@ -14,5 +14,7 @@ email-validator==2.3.0
 pydantic-settings==2.5.2
 aiofiles==24.1.0
 PyJWT==2.12.1
+# Error monitoring, only used when SENTRY_DSN is set
+sentry-sdk==3.1.0
 # PDF: headless Chromium. After installing, run once:  python -m playwright install chromium
 playwright==1.49.1

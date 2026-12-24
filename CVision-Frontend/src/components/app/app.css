@@ -323,6 +323,15 @@
   color: var(--ink);
 }
 
+a.account-menu-item {
+  text-decoration: none;
+}
+
+/* Two items in a row: the menu's top gap belongs to the first only */
+.account-menu-item + .account-menu-item {
+  margin-top: 0;
+}
+
 .account-menu-logout:hover {
   color: var(--redpen);
 }

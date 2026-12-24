@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import AppShell from "../components/app/AppShell";
 import Modal from "../components/ui/Modal";
 import { CVDocument, PaperPreview } from "../components/cv/CVDocument";
@@ -562,7 +562,9 @@ export default function AnalyzeCV() {
                   )}
                 </>
               )}
-              <p className="check-privacy">Your CV is only visible to you.</p>
+              <p className="check-privacy">
+                Only you can see your CV here. <Link to="/privacy">How it&apos;s handled</Link>
+              </p>
             </section>
           </div>
 

@@ -9,6 +9,9 @@ from typing import Optional
 from app.database import get_database
 from app.routers.auth import get_current_user
 from app.models import JobDescription, AnalysisResult, AnalysisStatus
+from app.services import rate_limit
+from app.services.account import account_exists
+from app.services.rate_limit import Limit, RateLimited
 from app.services.resume_parser import parse_resume
 from app.services.ai_service import MODEL as AI_MODEL
 from app.services.ai_service import AIServiceError, create_learning_plan, create_optimized_cv_data, match_cv_to_job
@@ -24,7 +27,6 @@ from datetime import datetime
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ValidationError
 import logging
-import os
 
 log = logging.getLogger("cvision.analysis")
 
@@ -59,9 +61,33 @@ def _normalize_cv_data(raw: dict) -> dict:
     return CVData(**data).model_dump()
 
 
-# Directory to store uploaded resumes
-UPLOAD_DIR = "uploads"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+# One person can't use up the whole month's AI budget (services/ai_budget.py) in an afternoon.
+AI_PER_USER = Limit("ai-user", hits=30, seconds=24 * 60 * 60)
+
+
+async def _ask_ai(user_id: str, call, *args) -> dict:
+    """
+    Run one blocking AI call in a worker thread, counted against the person's daily limit.
+    Every AI answer is about to be saved, and the call can take a minute, so check the account
+    still exists: if it was deleted meanwhile, saving would bring the person's data back.
+    """
+    def work():
+        rate_limit.hit(AI_PER_USER, user_id)
+        answer = call(*args)
+        if not account_exists(user_id):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="This account was deleted.")
+        return answer
+
+    try:
+        return await run_in_threadpool(work)
+    except RateLimited as e:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"You've used today's {AI_PER_USER.hits} AI checks. Try again tomorrow.",
+            headers={"Retry-After": str(e.retry_after)},
+        )
+    except AIServiceError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
 
 
 @router.post("/upload")
@@ -178,16 +204,12 @@ async def create_job_description(
     }
 
 
-async def _run_check(resume_text: str, job_text: str) -> dict:
+async def _run_check(user_id: str, resume_text: str, job_text: str) -> dict:
     """
     Matching engine v2: the AI reads, the code decides (app/services/matching.py).
-    The AI call is blocking, so it runs in a worker thread instead of freezing the server.
     """
     try:
-        raw = await run_in_threadpool(match_cv_to_job, resume_text, job_text)
-        match = AIMatch.model_validate(raw)
-    except AIServiceError as e:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+        match = AIMatch.model_validate(await _ask_ai(user_id, match_cv_to_job, resume_text, job_text))
     except ValidationError as e:
         log.warning("ai.match.invalid", extra={"ctx": {"errors": len(e.errors()), "first": e.errors()[0].get("type")}})
         raise HTTPException(
@@ -288,7 +310,7 @@ async def analyze_resume(
             detail="That job description is very long. Paste just the role and its requirements."
         )
     
-    analysis_result = await _run_check(resume["resume_text"], job_description_text_final)
+    analysis_result = await _run_check(current_user["id"], resume["resume_text"], job_description_text_final)
 
     job_title_final = (job_title or "").strip()[:200] or analysis_result.pop("detected_job_title", "") or None
     company_final = (company or "").strip()[:200] or analysis_result.pop("detected_company", "") or None
@@ -608,13 +630,11 @@ async def create_optimized_cv(
     
     # Tailor with the checklist, then enforce honesty in code (services/honesty.py).
     requirements = analysis.get("requirements", [])
+    raw = await _ask_ai(current_user["id"], create_optimized_cv_data, resume["resume_text"], job_description_text, requirements)
     try:
-        raw = await run_in_threadpool(create_optimized_cv_data, resume["resume_text"], job_description_text, requirements)
         changes = verify_changes(raw.get("changes"), resume["resume_text"], banned_skills(resume["resume_text"], requirements))
         guarded, report = guard_cv(_normalize_cv_data(raw), resume["resume_text"], requirements)
         optimized_cv_data = _normalize_cv_data(guarded)
-    except AIServiceError as e:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
     except Exception as e:
         log.warning("ai.optimize.invalid", extra={"ctx": {"error": type(e).__name__}})
         raise HTTPException(
@@ -693,10 +713,8 @@ async def learning_plan(analysis_id: str, current_user: dict = Depends(get_curre
     if not gaps:
         return {"plan": [], "cached": False}
     try:
-        raw = await run_in_threadpool(create_learning_plan, a.get("job_description_text", ""), gaps)
+        raw = await _ask_ai(current_user["id"], create_learning_plan, a.get("job_description_text", ""), gaps)
         plan = keep_asked(LearnPlan.model_validate(raw), gaps)
-    except AIServiceError as e:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
     except ValidationError:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="The AI returned a plan we couldn't use. Try again.")
     if not plan:
@@ -732,7 +750,7 @@ async def recheck(
     if not job_text.strip():
         raise HTTPException(status_code=400, detail="This check has no saved job description to check against.")
 
-    result = await _run_check(resume["resume_text"], job_text)
+    result = await _run_check(current_user["id"], resume["resume_text"], job_text)
     result.pop("detected_job_title", None)
     result.pop("detected_company", None)
     moved = {

@@ -4,12 +4,15 @@ from datetime import datetime, timedelta
 
 import mongomock
 import pytest
+from bson import ObjectId
 from fastapi.testclient import TestClient
 
 import app.database as database
 import app.routers.analysis as analysis
 from app.routers.auth import get_current_user
 from main import app
+
+UID = "0123456789abcdef01234567"
 
 CV = "Jordan Ellis. Built a patient booking app in React, used daily by 40,000 people. Moved the codebase to TypeScript."
 
@@ -19,8 +22,9 @@ def client(monkeypatch):
     db = mongomock.MongoClient()["cvision_test"]
     monkeypatch.setattr(database, "_database", db)
     monkeypatch.setattr(analysis, "get_database", lambda: db)
-    app.dependency_overrides[get_current_user] = lambda: {"id": "u1", "email": "x"}
-    rid = str(db["resumes"].insert_one({"user_id": "u1", "file_name": "cv.pdf", "resume_text": CV, "created_at": datetime.utcnow() - timedelta(days=1)}).inserted_id)
+    db["users"].insert_one({"_id": ObjectId(UID), "email": "x"})
+    app.dependency_overrides[get_current_user] = lambda: {"id": UID, "email": "x"}
+    rid = str(db["resumes"].insert_one({"user_id": UID, "file_name": "cv.pdf", "resume_text": CV, "created_at": datetime.utcnow() - timedelta(days=1)}).inserted_id)
     yield TestClient(app), rid, db
     app.dependency_overrides.clear()
 
@@ -84,7 +88,7 @@ def test_stage_base_cv_and_overview(client, monkeypatch):
     ov = c.get("/api/analysis/overview").json()
     assert ov["checks"][0]["stage"] == "applied" and ov["next_steps"][0]["kind"] == "check"
 
-    other = str(db["resumes"].insert_one({"user_id": "u1", "file_name": "new.pdf", "resume_text": "x" * 80, "created_at": datetime.utcnow()}).inserted_id)
+    other = str(db["resumes"].insert_one({"user_id": UID, "file_name": "new.pdf", "resume_text": "x" * 80, "created_at": datetime.utcnow()}).inserted_id)
     assert c.get("/api/analysis/overview").json()["base_resume"]["resume_id"] == other  # newest wins
     assert c.put(f"/api/analysis/resumes/{rid}/base").status_code == 200
     assert c.get("/api/analysis/overview").json()["base_resume"]["resume_id"] == rid  # flagged wins
@@ -107,7 +111,7 @@ def test_learning_plan_and_recheck(client, monkeypatch):
     again = c.post(f"/api/analysis/{aid}/learning-plan").json()
     assert first["plan"][0]["hours"] == 30 and again["cached"] is True and calls == [["Kubernetes"]]
 
-    new_cv = str(db["resumes"].insert_one({"user_id": "u1", "file_name": "v2.pdf", "created_at": datetime.utcnow(),
+    new_cv = str(db["resumes"].insert_one({"user_id": UID, "file_name": "v2.pdf", "created_at": datetime.utcnow(),
         "resume_text": CV + " Deployed services on Kubernetes with Helm."}).inserted_id)
     monkeypatch.setattr(analysis, "match_cv_to_job", fake_ai({"requirements": [
         {"requirement": "React", "skill": "React", "importance": "must", "status": "met", "evidence": "patient booking app in React"},

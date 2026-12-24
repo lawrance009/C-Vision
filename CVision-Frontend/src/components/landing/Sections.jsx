@@ -384,6 +384,7 @@ export function Footer() {
               <h3>Account</h3>
               <Link to="/login">Log in</Link>
               <Link to="/signup">Create account</Link>
+              <Link to="/privacy">Privacy</Link>
             </div>
           </nav>
         </div>

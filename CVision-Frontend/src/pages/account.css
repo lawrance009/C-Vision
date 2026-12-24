@@ -1,0 +1,118 @@
+/* ---------- Account ---------- */
+.acct {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 680px;
+}
+
+.acct-card {
+  padding: var(--s-6);
+}
+
+.acct-facts {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+}
+
+.acct-facts div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: var(--s-4);
+}
+
+.acct-facts dt {
+  color: var(--ink-2);
+}
+
+.acct-facts dd {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.acct-text {
+  margin-top: var(--s-3);
+  max-width: var(--measure);
+  color: var(--ink-2);
+}
+
+.acct-text a,
+.legal-body a {
+  color: var(--pencil);
+  text-underline-offset: 3px;
+}
+
+.acct-sub {
+  margin-top: var(--s-6);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-md);
+  font-weight: 600;
+}
+
+.acct-card .btn {
+  margin-top: var(--s-5);
+}
+
+.acct-confirm {
+  margin-top: var(--s-5);
+}
+
+/* ---------- Privacy ---------- */
+.legal {
+  min-height: 100vh;
+  background: var(--paper);
+}
+
+.legal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--s-4);
+}
+
+.legal .legal-body {
+  max-width: 760px;
+  padding-block: var(--s-7) var(--s-9);
+  color: var(--ink-2);
+}
+
+.legal-body h1 {
+  color: var(--ink);
+  font-size: var(--t-3xl);
+  letter-spacing: -0.025em;
+}
+
+.legal-body h2 {
+  margin-top: var(--s-7);
+  color: var(--ink);
+  font-size: var(--t-lg);
+}
+
+.legal-body p,
+.legal-body ul {
+  margin-top: var(--s-3);
+  max-width: var(--measure);
+}
+
+.legal-body ul {
+  display: grid;
+  gap: var(--s-2);
+  padding-left: 1.2em;
+}
+
+.legal-body strong {
+  color: var(--ink);
+}
+
+.legal-body .legal-lead {
+  font-size: var(--t-lg);
+}
+
+.legal-body .legal-date {
+  font-size: var(--t-sm);
+}
+
+.legal-body .legal-back {
+  margin-top: var(--s-7);
+}

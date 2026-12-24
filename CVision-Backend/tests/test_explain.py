@@ -12,7 +12,7 @@ import pytest
 
 import app.routers.analysis as analysis
 from app.services.matching import APPLY_MIN_SCORE, decide_verdict, explain, score_breakdown
-from tests.test_analyze_api import client, fake_ai  # noqa: F401  (fixture)
+from tests.test_analyze_api import UID, client, fake_ai  # noqa: F401  (fixture)
 
 
 def req(skill, importance="must", status="met"):
@@ -98,7 +98,7 @@ def test_paths_are_faithful_to_the_real_rules():
 def test_results_endpoint_explains_old_and_new_checks(client):  # noqa: F811
     c, rid, db = client
     old = db["analyses"].insert_one({
-        "user_id": "u1", "resume_id": rid, "fit_score": 50.0, "strengths": [], "weaknesses": [], "missing_keywords": [],
+        "user_id": UID, "resume_id": rid, "fit_score": 50.0, "strengths": [], "weaknesses": [], "missing_keywords": [],
         "recommendations": [], "verdict": "learn", "engine": "v2", "status": "completed", "created_at": datetime.utcnow(),
         "requirements": [req("React"), req("Kubernetes", status="missing")],
     }).inserted_id
@@ -123,7 +123,7 @@ def test_checks_from_older_rules_are_not_re_explained(client):  # noqa: F811
     """If the weights change, an old check's explanation would describe a decision never made."""
     c, rid, db = client
     old = db["analyses"].insert_one({
-        "user_id": "u1", "resume_id": rid, "fit_score": 50.0, "strengths": [], "weaknesses": [], "missing_keywords": [],
+        "user_id": UID, "resume_id": rid, "fit_score": 50.0, "strengths": [], "weaknesses": [], "missing_keywords": [],
         "recommendations": [], "verdict": "learn", "rules_version": "1", "status": "completed", "created_at": datetime.utcnow(),
         "requirements": [req("React"), req("Kubernetes", status="missing")],
     }).inserted_id

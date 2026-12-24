@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import Logo from "../brand/Logo";
 import { useAuth } from "../../context/AuthContext";
@@ -137,6 +137,14 @@ function AccountMenu({ collapsed }) {
                 ))}
               </div>
             </div>
+
+            <Link to="/account" className="account-menu-item" onClick={() => setOpen(false)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 20a7 7 0 0 1 14 0" />
+              </svg>
+              Account and data
+            </Link>
 
             <button
               type="button"

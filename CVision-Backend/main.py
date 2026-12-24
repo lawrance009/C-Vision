@@ -14,12 +14,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pymongo.errors import ConnectionFailure
 
-from app.config import allowed_origins
+from app.config import allowed_origins, check_production
 from app.logging_setup import request_id, setup_logging
+from app.monitoring import setup_monitoring
 
 # Load environment variables
 load_dotenv()
 setup_logging()
+check_production()
+setup_monitoring()
 log = logging.getLogger("cvision.http")
 
 # Create FastAPI app instance

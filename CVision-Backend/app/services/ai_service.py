@@ -10,23 +10,37 @@ import time
 from typing import Dict, List
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import APIConnectionError, APIStatusError, APITimeoutError, BadRequestError, OpenAI
+
+from app.services import ai_budget
 
 load_dotenv()
 log = logging.getLogger("cvision.ai")
 
 # Initialize OpenAI client
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY") or "missing")
+# No automatic retries: each one can be billed, and the budget reserves the cost of one call.
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY") or "missing", max_retries=0)
 
 
 class AIServiceError(Exception):
     """The AI step failed. The message is safe to show to users."""
 
+    def __init__(self, message: str, status: int = 502):
+        super().__init__(message)
+        self.status = status
+
 
 NOT_CONFIGURED = "AI analysis isn't configured on this server (missing OPENAI_API_KEY)."
 
 
-MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+BUDGET_REACHED = (
+    "CVision has reached its AI limit for this month, so new checks are paused until next month. "
+    "Everything you've saved still works."
+)
+
+
+# gpt-4o-mini, used before, is switched off by OpenAI on 14 January 2027.
+MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
 MAX_CV_CHARS = 20000
 
 MATCH_SYSTEM = (
@@ -62,45 +76,78 @@ CV:
 >>>"""
 
 
+def _configured() -> bool:
+    return os.getenv("OPENAI_API_KEY", "").strip() not in ("", "your_key_here")
+
+
+def _complete(kind: str, system: str, prompt: str, temperature: float, max_tokens: int, timeout: int) -> Dict:
+    """One JSON answer from the AI, paid for out of the monthly budget."""
+    if not _configured():
+        raise AIServiceError(NOT_CONFIGURED, status=503)
+    try:
+        reservation = ai_budget.reserve(len(system) + len(prompt), max_tokens)
+    except ai_budget.BudgetReached as e:
+        raise AIServiceError(BUDGET_REACHED, status=503) from e
+
+    started = time.perf_counter()
+    # With reasoning off the model accepts a temperature, and 0 keeps repeat answers as close as it can.
+    tuning = {"temperature": temperature, "seed": 7, "extra_body": {"reasoning_effort": "none"}}
+    try:
+        while True:
+            try:
+                response = client.chat.completions.create(
+                    model=MODEL,
+                    messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+                    response_format={"type": "json_object"},
+                    max_completion_tokens=max_tokens,
+                    timeout=timeout,
+                    **tuning,
+                )
+                break
+            except BadRequestError as e:
+                # Models differ in which of these they accept. Drop the refused one and ask again.
+                refused = {"reasoning_effort": "extra_body"}.get(e.param, e.param)
+                if refused not in tuning:
+                    raise
+                log.warning("ai.setting_refused", extra={"ctx": {"model": MODEL, "setting": e.param}})
+                del tuning[refused]
+    except Exception as e:
+        # A refused or never-delivered request is free. After a timeout the answer may still have
+        # been written and billed, so the reserved cost stays counted.
+        refused = isinstance(e, APIStatusError)
+        undelivered = isinstance(e, APIConnectionError) and not isinstance(e, APITimeoutError)
+        if refused or undelivered:
+            ai_budget.settle(reservation, 0)
+        # An error, not a warning: a bad key or an empty OpenAI account needs someone to act.
+        log.error(f"ai.{kind}.failed", extra={"ctx": {"error": type(e).__name__, "ms": _ms(started)}})
+        raise AIServiceError("The AI step failed. Try again in a moment.") from e
+
+    usage = response.usage
+    if usage:
+        ai_budget.settle(reservation, ai_budget.cost_micro(usage.prompt_tokens, usage.completion_tokens))
+    log.info(f"ai.{kind}.ok", extra={"ctx": {
+        "model": MODEL, "ms": _ms(started),
+        "prompt_tokens": getattr(usage, "prompt_tokens", None),
+        "completion_tokens": getattr(usage, "completion_tokens", None),
+    }})
+    try:
+        data = json.loads(response.choices[0].message.content or "")
+    except (ValueError, IndexError):
+        data = None
+    if not isinstance(data, dict):
+        log.warning(f"ai.{kind}.not_json")
+        raise AIServiceError("The AI returned something we couldn't use. Try again.")
+    return data
+
+
 def match_cv_to_job(resume_text: str, job_description: str) -> Dict:
     """
     One structured AI call: the job's requirements, each with a status and a
     verbatim quote from the CV. The caller validates it (matching.AIMatch),
     checks the quotes and decides the verdict in code.
     """
-    if not os.getenv("OPENAI_API_KEY"):
-        raise AIServiceError(NOT_CONFIGURED)
-
-    started = time.perf_counter()
-    try:
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=[
-                {"role": "system", "content": MATCH_SYSTEM},
-                {"role": "user", "content": MATCH_PROMPT.format(job=job_description, cv=resume_text[:MAX_CV_CHARS])},
-            ],
-            response_format={"type": "json_object"},
-            temperature=0,
-            seed=7,
-            max_tokens=2500,
-            timeout=60,
-        )
-        data = json.loads(response.choices[0].message.content or "{}")
-    except Exception as e:
-        log.warning("ai.match.failed", extra={"ctx": {"error": type(e).__name__, "ms": _ms(started)}})
-        raise AIServiceError("The AI analysis failed. Try again in a moment.") from e
-
-    usage = getattr(response, "usage", None)
-    log.info(
-        "ai.match.ok",
-        extra={"ctx": {
-            "model": MODEL,
-            "ms": _ms(started),
-            "prompt_tokens": getattr(usage, "prompt_tokens", None),
-            "completion_tokens": getattr(usage, "completion_tokens", None),
-        }},
-    )
-    return data
+    prompt = MATCH_PROMPT.format(job=job_description, cv=resume_text[:MAX_CV_CHARS])
+    return _complete("match", MATCH_SYSTEM, prompt, temperature=0, max_tokens=2500, timeout=60)
 
 
 def _ms(started: float) -> int:
@@ -180,35 +227,6 @@ ORIGINAL CV:
 >>>"""
 
 
-def _json_call(kind: str, system: str, prompt: str, temperature: float, max_tokens: int) -> Dict:
-    if not os.getenv("OPENAI_API_KEY"):
-        raise AIServiceError(NOT_CONFIGURED)
-    started = time.perf_counter()
-    try:
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-            response_format={"type": "json_object"},
-            temperature=temperature,
-            seed=7,
-            max_tokens=max_tokens,
-            timeout=90,
-        )
-        data = json.loads(response.choices[0].message.content or "{}")
-    except Exception as e:
-        log.warning(f"ai.{kind}.failed", extra={"ctx": {"error": type(e).__name__, "ms": _ms(started)}})
-        raise AIServiceError("The AI step failed. Try again in a moment.") from e
-    usage = getattr(response, "usage", None)
-    log.info(f"ai.{kind}.ok", extra={"ctx": {
-        "model": MODEL, "ms": _ms(started),
-        "prompt_tokens": getattr(usage, "prompt_tokens", None),
-        "completion_tokens": getattr(usage, "completion_tokens", None),
-    }})
-    if not isinstance(data, dict):
-        raise AIServiceError("The AI returned something we couldn't use. Try again.")
-    return data
-
-
 def create_optimized_cv_data(resume_text: str, job_description: str, requirements: List[Dict] = ()) -> Dict:
     """Tailored CV data plus "changes". The caller runs honesty.guard_cv on it."""
     def names(status):
@@ -218,7 +236,7 @@ def create_optimized_cv_data(resume_text: str, job_description: str, requirement
         met=names("met"), partial=names("partial"), missing=names("missing"),
         job=job_description, cv=resume_text[:MAX_CV_CHARS],
     )
-    return _json_call("optimize", OPTIMIZE_SYSTEM, prompt, temperature=0.2, max_tokens=4000)
+    return _complete("optimize", OPTIMIZE_SYSTEM, prompt, temperature=0.2, max_tokens=4000, timeout=90)
 
 
 LEARN_SYSTEM = (
@@ -247,4 +265,4 @@ JOB DESCRIPTION:
 
 def create_learning_plan(job_description: str, gaps: List[str]) -> Dict:
     prompt = LEARN_PROMPT.format(gaps=", ".join(gaps), job=job_description[:15000])
-    return _json_call("learn", LEARN_SYSTEM, prompt, temperature=0.3, max_tokens=2500)
+    return _complete("learn", LEARN_SYSTEM, prompt, temperature=0.3, max_tokens=2500, timeout=90)
