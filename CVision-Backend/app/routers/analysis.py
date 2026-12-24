@@ -10,8 +10,9 @@ from app.database import get_database
 from app.routers.auth import get_current_user
 from app.models import JobDescription, AnalysisResult, AnalysisStatus
 from app.services.resume_parser import parse_resume
+from app.services.ai_service import MODEL as AI_MODEL
 from app.services.ai_service import AIServiceError, create_learning_plan, create_optimized_cv_data, match_cv_to_job
-from app.services.matching import AIMatch, build_result
+from app.services.matching import RULES_VERSION, AIMatch, build_result, explain
 from app.services.next_steps import STAGES, next_steps, skills_to_learn
 from app.services.honesty import banned_skills, guard_cv, verify_changes
 from app.services.learning import LearnPlan, keep_asked, progress
@@ -304,6 +305,8 @@ async def analyze_resume(
         "resume_file_name": resume.get("file_name"),
         **analysis_result,
         "engine": "v2",
+        "ai_model": AI_MODEL,
+        "rules_version": RULES_VERSION,
         "stage": "checked",
         "status": AnalysisStatus.COMPLETED.value,
         "created_at": datetime.utcnow()
@@ -318,7 +321,8 @@ async def analyze_resume(
         "job_description_id": job_description_id_final,
         "job_title": job_title_final,
         "company": company_final,
-        **analysis_result
+        **analysis_result,
+        **_provenance(analysis_doc),
     }
 
 
@@ -372,6 +376,7 @@ async def get_analysis_result(
             "previous_id": analysis.get("previous_id"),
             "superseded_by": analysis.get("superseded_by"),
             "learning_plan": analysis.get("learning_plan"),
+            **_provenance(analysis),
             "stage": analysis.get("stage", "checked"),
             "status": analysis["status"],
             "job_title": analysis.get("job_title"),
@@ -386,6 +391,24 @@ async def get_analysis_result(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="That check could not be found."
         )
+
+
+def _provenance(analysis: dict) -> dict:
+    """
+    Explainable AI: why this verdict, the score math, what would change it, and who
+    decided what. Rebuilt from the stored checklist on every read, so it always
+    matches the rules and older checks get it too.
+    """
+    reqs = analysis.get("requirements") or []
+    version = analysis.get("rules_version") or ("2" if analysis.get("engine") == "v2" else None)
+    # Only explain checks decided by today's rules: re-running old checks through new
+    # weights would explain a decision that was never made.
+    faithful = bool(reqs) and version == RULES_VERSION
+    return {
+        "explanation": explain(reqs) if faithful else None,
+        "ai_model": analysis.get("ai_model"),
+        "rules_version": version,
+    }
 
 
 def _history_item(analysis: dict) -> dict:
@@ -727,6 +750,8 @@ async def recheck(
         "resume_file_name": resume.get("file_name"),
         **result,
         "engine": "v2",
+        "ai_model": AI_MODEL,
+        "rules_version": RULES_VERSION,
         "stage": prev.get("stage", "checked"),
         "previous_id": analysis_id,
         "progress": moved,
@@ -737,4 +762,4 @@ async def recheck(
     # The old check is superseded: keep it, but out of the active list.
     get_database()["analyses"].update_one({"_id": prev["_id"]}, {"$set": {"stage": "closed", "superseded_by": new_id}})
     log.info("recheck.done", extra={"ctx": {"improved": len(moved["improved"]), "worse": len(moved["worse"])}})
-    return {"analysis_id": new_id, "job_title": doc["job_title"], "company": doc["company"], "progress": moved, **result}
+    return {"analysis_id": new_id, "job_title": doc["job_title"], "company": doc["company"], "progress": moved, **result, **_provenance(doc)}

@@ -11,6 +11,7 @@ import { verdictOf } from "../lib/verdict";
 import VerdictIcon from "../components/ui/VerdictIcon";
 import LearningPlan from "../components/analysis/LearningPlan";
 import RecheckButton, { ProgressNote, SupersededNote } from "../components/analysis/Recheck";
+import { Provenance, ScoreMath, VerdictWhy, WhatIf } from "../components/analysis/Explain";
 import {
   AiFillCheckCircle,
   AiOutlineBulb,
@@ -150,7 +151,7 @@ const REQ_STATE = {
   missing: { Icon: AiOutlineCloseCircle, label: "Not in your CV" },
 };
 
-function Checklist({ title, reqs }) {
+function Checklist({ title, reqs, points }) {
   if (!reqs.length) return null;
   const met = reqs.filter((r) => r.status === "met").length;
   return (
@@ -159,20 +160,33 @@ function Checklist({ title, reqs }) {
         {title} <span className="r-count">{met} of {reqs.length} shown</span>
       </h3>
       <ul className="req-list">
-        {reqs.map((r, i) => {
+        {reqs.map((r) => {
           const st = REQ_STATE[r.status] || REQ_STATE.missing;
+          const pt = points?.[r._i];
           return (
-            <li key={i} className="req" data-status={r.status}>
+            <li key={r._i} className="req" data-status={r.status}>
               <st.Icon className="req-icon" aria-hidden="true" />
               <div className="req-body">
                 <p className="req-name">{r.requirement}</p>
-                {r.evidence ? (
-                  <blockquote className="req-quote">{r.evidence}</blockquote>
-                ) : (
-                  r.note && <p className="req-note">{r.note}</p>
+                {r.evidence && <blockquote className="req-quote">{r.evidence}</blockquote>}
+                {r.verified === false && (
+                  <p className="req-unverified">
+                    <span className="req-flag">AI claim not found</span> The AI said your CV shows this, but the line it
+                    quoted isn&apos;t in your CV, so it doesn&apos;t count.
+                  </p>
+                )}
+                {r.verified !== false && r.note && (!r.evidence || r.status === "partial") && (
+                  <p className="req-note">{r.note}</p>
                 )}
               </div>
-              <span className="req-state">{st.label}</span>
+              <span className="req-side">
+                <span className="req-state">{st.label}</span>
+                {pt && (
+                  <span className="req-pts" title={pt.gain ? `Fully showing this would add ${pt.gain} to your score` : undefined}>
+                    {Number.isInteger(pt.earned) ? pt.earned : pt.earned.toFixed(1)} / {pt.possible} pts
+                  </span>
+                )}
+              </span>
             </li>
           );
         })}
@@ -196,7 +210,11 @@ function Results({ result, onOptimize, onReset }) {
             {result.job_title ? `${result.job_title}${result.company ? ` at ${result.company}` : ""}` : "Your check"}
           </p>
           <h2 className="verdict-h">{v.title}</h2>
-          <p className="verdict-advice">{v.advice}</p>
+          {result.explanation ? (
+            <VerdictWhy explanation={result.explanation} />
+          ) : (
+            <p className="verdict-advice">{v.advice}</p>
+          )}
         </div>
         <div className="score" aria-label={`Fit score ${score} out of 100`}>
           <VerdictIcon verdict={v.key} size="lg" />
@@ -204,11 +222,15 @@ function Results({ result, onOptimize, onReset }) {
           <span className="score-of">/ 100</span>
         </div>
       </header>
-      {result.score_breakdown && (
-        <p className="score-why">
-          The score comes from the checklist below: a must-have counts twice as much as a nice-to-have, and a
-          requirement that's only partly shown counts half.
-        </p>
+      {result.explanation ? (
+        <ScoreMath explanation={result.explanation} requirements={result.requirements} />
+      ) : (
+        result.score_breakdown && (
+          <p className="score-why">
+            The score comes from the checklist below: a must-have counts twice as much as a nice-to-have, and a
+            requirement that's only partly shown counts half.
+          </p>
+        )
       )}
 
       <div className="verdict-actions">
@@ -241,8 +263,18 @@ function Results({ result, onOptimize, onReset }) {
 
       {result.requirements?.length ? (
         <>
-          <Checklist title="Must-haves" reqs={result.requirements.filter((r) => r.importance === "must")} />
-          <Checklist title="Nice to have" reqs={result.requirements.filter((r) => r.importance !== "must")} />
+          <WhatIf explanation={result.explanation} />
+          {(() => {
+            // Keep each requirement's original position: the score math is indexed by it.
+            const reqs = result.requirements.map((r, i) => ({ ...r, _i: i }));
+            const pts = result.explanation?.points;
+            return (
+              <>
+                <Checklist title="Must-haves" reqs={reqs.filter((r) => r.importance === "must")} points={pts} />
+                <Checklist title="Nice to have" reqs={reqs.filter((r) => r.importance !== "must")} points={pts} />
+              </>
+            );
+          })()}
           <p className="r-note">Every quote above is checked against your CV. If we can't find it, it doesn't count.</p>
         </>
       ) : (
@@ -270,6 +302,8 @@ function Results({ result, onOptimize, onReset }) {
       )}
 
       <List title="What to do next" items={result.recommendations} tone="next" empty="No recommendations." />
+
+      <Provenance aiModel={result.ai_model} rulesVersion={result.rules_version} />
 
       {details.length > 0 && (
         <section className="r-block">

@@ -537,6 +537,250 @@
   color: var(--ink-3);
 }
 
+.req-side {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.req-pts {
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.req-unverified {
+  margin-top: var(--s-2);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.req-flag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--redpen-wash);
+  color: var(--redpen);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+
+/* ---------- Explainable AI: a reviewer's notes, not a stack of boxes ---------- */
+
+/* The reason, in the document serif, continuing the verdict title */
+.xai-why {
+  margin-top: var(--s-3);
+  max-width: 54ch;
+  font-family: var(--font-doc);
+  font-size: 1.3rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+/* A marker swipe over the lower part of the word, like highlighting on paper */
+.xai-hl {
+  padding: 0 0.12em;
+  margin: 0 -0.04em;
+  border-radius: 0.2em;
+  background: linear-gradient(transparent 50%, color-mix(in srgb, var(--redpen) 24%, transparent) 50%);
+  color: var(--ink);
+  font-weight: 600;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.xai-hl[data-tone="partial"] {
+  background: linear-gradient(transparent 50%, color-mix(in srgb, var(--amber) 26%, transparent) 50%);
+}
+
+.xai-math {
+  margin-top: var(--s-4);
+}
+
+/* Ledger: name, dotted leader, points. Totals sit under a double rule. */
+.xai-ledger {
+  max-width: 640px;
+  padding-top: var(--s-3);
+}
+
+.xai-rules {
+  max-width: 62ch;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+
+.xai-lines {
+  margin-top: var(--s-4);
+  padding: 0;
+  list-style: none;
+}
+
+.xai-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: 7px 0;
+}
+
+.xai-line-name {
+  color: var(--ink);
+}
+
+.xai-line-type {
+  margin-left: var(--s-2);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.xai-leader {
+  flex: 1;
+  min-width: var(--s-5);
+  border-bottom: 2px dotted var(--rule);
+  translate: 0 -4px;
+}
+
+.xai-line-pts {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.xai-line[data-status="partial"] .xai-line-pts {
+  color: var(--amber);
+}
+
+.xai-line[data-status="missing"] .xai-line-name,
+.xai-line[data-status="missing"] .xai-line-pts {
+  color: var(--ink-3);
+}
+
+.xai-of {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.xai-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-4);
+  margin-top: var(--s-2);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--ink);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.xai-total-num {
+  font-size: var(--t-xl);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  text-decoration: underline double;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 6px;
+}
+
+/* What would change it: one sheet, a row per verdict, hairlines between */
+.xai-route {
+  padding: 0 var(--s-5);
+  list-style: none;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.xai-stop {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--s-4);
+  align-items: start;
+  padding: var(--s-5) 0;
+}
+
+.xai-stop + .xai-stop {
+  border-top: 1px solid var(--rule);
+}
+
+.xai-stop-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.xai-steps {
+  display: grid;
+  gap: 4px;
+  margin-top: var(--s-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+.xai-gain {
+  margin-left: 4px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--pencil);
+}
+
+.xai-stop-score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.xai-from {
+  font-size: var(--t-lg);
+  color: var(--ink-3);
+}
+
+.xai-arrow {
+  color: var(--ink-3);
+}
+
+.xai-to {
+  font-size: var(--t-2xl);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--pencil);
+}
+
+.xai-to[data-tone="partial"] {
+  color: var(--amber);
+}
+
+.xai-prov {
+  margin-top: var(--s-7);
+  max-width: 70ch;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+
+.xai-prov strong {
+  color: var(--ink-2);
+}
+
+@media (max-width: 600px) {
+  .xai-why {
+    font-size: 1.15rem;
+  }
+  .xai-stop {
+    grid-template-columns: auto 1fr;
+  }
+  .xai-stop-score {
+    grid-column: 2;
+  }
+  .xai-line-type {
+    display: block;
+    margin-left: 0;
+  }
+}
+
 .req-state {
   font-size: var(--t-xs);
   font-weight: 600;
